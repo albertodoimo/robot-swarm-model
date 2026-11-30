@@ -235,10 +235,10 @@ def decide_next_direction_based_on_force(self, detected_sound_objects):
         self.parameters_df["FORCE_MAX_SPEED"],
     )
     # print(f"speed agent {self.id} = {speed}")
-    if speed == 0 or np.abs(turn_per_step) == max_turn_per_step:
-        print(
-            f"Bat {self.id} has hit the speed or turn limit: speed={speed}, turn={turn_per_step}"
-        )
+    # if speed == 0 or np.abs(turn_per_step) == max_turn_per_step:
+        # print(
+        #     f"Bat {self.id} has hit the speed or turn limit: speed={speed}, turn={turn_per_step}"
+        # )
 
     response_type = "attraction_passive" if force > 0 else "repulsion_passive"
 

@@ -40,9 +40,9 @@ hydra:
       # agents.SPL_THRESHOLD_FOR_REPULSION: choice(96, 99)  
       # agents.CONSISTENCY_TIME_DELAY_CAP: range(0.006, 0.024, step=0.006)
 
-      FORCE_STIFFNESS: range(0.5, 1.5, step=0.5)
-      FORCE_TURNING_GAIN: range(0.05, 1, step=0.2)
-      FORCE_SPEED_GAIN: range(0.1, 1, step=0.2) 
+      agents.FORCE_STIFFNESS: range(0.5, 1.5, step=0.5)
+      agents.FORCE_TURNING_GAIN: range(0.05, 1, step=0.2)
+      agents.FORCE_SPEED_GAIN: range(0.1, 1, step=0.2) 
 
       # agents.ANGLE_RANGE_FOR_REPULSION: choice(10, 30, 50, 70, 90, 110, 130, 150)
       # agents.ANGLE_RANGE_FOR_ATTRACTION: choice(10, 30, 50, 70, 90, 110, 130, 150)
