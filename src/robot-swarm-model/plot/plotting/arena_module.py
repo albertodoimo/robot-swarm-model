@@ -9,6 +9,9 @@ import numpy as np
 from matplotlib.patches import Arrow, Circle, Rectangle, Wedge
 from plotting.base_module import AnimationModule
 
+# arrow length in m per unit of force (|f| ~ 0.7 at SPL_THRESHOLD_FOR_ATTRACTION with k = 1)
+FORCE_ARROW_SCALE = 0.3
+
 
 class ArenaModule(AnimationModule):
     GRID_POS = (0, 1)
@@ -88,6 +91,7 @@ class ArenaModule(AnimationModule):
         self.bat_markers = []
         self.direction_arrows = []
         self.next_direction_arrows = []
+        self.force_arrows = []
         self.sound_artists = []
         self.detection_artists = []
         self.trajectory_lines = []
@@ -147,11 +151,25 @@ class ArenaModule(AnimationModule):
             self.direction_arrows.append(direction_arrow)
             ax.add_patch(next_direction_arrow)
             self.next_direction_arrows.append(next_direction_arrow)
+
+            # force arrow place holders: signed force vector, scaled by |f|
+            force_arrow = Arrow(
+                bat.position.x,
+                bat.position.y,
+                0,
+                0,  # Initial direction (0, 0)
+                width=0.1,
+                color="orange",
+                alpha=0.9,
+            )
+            ax.add_patch(force_arrow)
+            self.force_arrows.append(force_arrow)
         print(self.bat_markers)
         return (
             self.bat_markers
             + self.direction_arrows
             + self.next_direction_arrows
+            + self.force_arrows
             + self.trajectory_lines
         )
 
@@ -162,6 +180,8 @@ class ArenaModule(AnimationModule):
         for arrow in self.direction_arrows:
             arrow.set_data(x=np.nan, y=np.nan, dx=0, dy=0)
         for arrow in self.next_direction_arrows:
+            arrow.set_data(x=np.nan, y=np.nan, dx=0, dy=0)
+        for arrow in self.force_arrows:
             arrow.set_data(x=np.nan, y=np.nan, dx=0, dy=0)
         for line in self.trajectory_lines:
             line.set_data([], [])
@@ -202,6 +222,11 @@ class ArenaModule(AnimationModule):
                     x=x, y=y, dx=dx * scale, dy=dy * scale
                 )
                 self.next_direction_arrows[j].set(fc=fcolor)
+            if "bat_force_vector" in frame and j < len(frame["bat_force_vector"]):
+                fx, fy = frame["bat_force_vector"][j]
+                self.force_arrows[j].set_data(
+                    x=x, y=y, dx=fx * FORCE_ARROW_SCALE, dy=fy * FORCE_ARROW_SCALE
+                )
             # if j == focal_bat:
             self.trajectory_history[j].append((x, y))
 
@@ -274,6 +299,7 @@ class ArenaModule(AnimationModule):
             self.bat_markers
             + self.direction_arrows
             + self.next_direction_arrows
+            + self.force_arrows
             + self.trajectory_lines
             + self.sound_artists
             + self.detection_artists

@@ -147,20 +147,20 @@ def decide_next_direction_based_on_loudness(self, detected_sound_objects):
 
 
 def decide_next_direction_based_on_force(self, detected_sound_objects):
-    """decide the response of the bat with the force based rule,
-    the per-agent version of force_based_spherical (Ferrante et al. 2012).
+    """decide the response of the bat with the force based rule.
     Called once per ipi, like decide_next_direction_based_on_loudness.
 
-    Distances are replaced by received spl: the zone of attraction is every sound
-    louder than SPL_THRESHOLD_FOR_ATTRACTION, the zone of repulsion every sound
-    louder than SPL_THRESHOLD_FOR_REPULSION. One cell above the attraction
-    threshold is picked (NEIGHBOUR_SELECTION) and its force is
+    The zone of attraction is every sound louder than SPL_THRESHOLD_FOR_ATTRACTION,
+    the zone of repulsion every sound louder than SPL_THRESHOLD_FOR_REPULSION.
+    One cell above the attraction threshold is picked (NEIGHBOUR_SELECTION) and its force is
 
         f = k * ln(10) / 20 * (SPL_THRESHOLD_FOR_REPULSION - spl)
 
     which is k * ln(r / zor) of the distance model, since spherical spreading drops
     20 * log10(r) dB. f > 0 attracts, f < 0 repels. The turn per time step and the
-    speed are computed here once, from the angle to the sound at the decision.
+    speed are computed here once, from the angle to the sound at the decision:
+    the speed from the tangential component of the force, f * cos(angle), the turn
+    from the normal component, f * sin(angle)
 
     Args:
         detected_sound_objects (list): list containing detected sounds
@@ -170,15 +170,13 @@ def decide_next_direction_based_on_force(self, detected_sound_objects):
             turn per time step (radians), speed (m/s)
     """
     time_step = self.parameters_df["TIME_STEP"]
-    cruise_speed = self.parameters_df["BAT_FAST_SPEED"]
+    cruise_speed = self.parameters_df["SLOW_SPEED"]
 
-    sensory_grid, grid_column_labels = (
-        convert_detected_sounds_into_grids_loudest_sound(
-            detected_sound_objects,
-            self.parameters_df,
-            self.direction,
-            self.allocentric_axis_y,
-        )
+    sensory_grid, grid_column_labels = convert_detected_sounds_into_grids_loudest_sound(
+        detected_sound_objects,
+        self.parameters_df,
+        self.direction,
+        self.allocentric_axis_y,
     )
     self.ipi_matrix_for_sensory_volume = sensory_grid[0]
 
@@ -188,6 +186,7 @@ def decide_next_direction_based_on_force(self, detected_sound_objects):
         self.cell_index_to_respond_to = (np.nan, np.nan)
         self.any_loud_sound = "no"
         self.response_force = 0.0
+        self.response_force_vector = Vector(0.0, 0.0)
         return self.direction, None, 0.0, cruise_speed
 
     selected_cell = select_cell_to_respond_to(
@@ -215,12 +214,16 @@ def decide_next_direction_based_on_force(self, detected_sound_objects):
     )
     # signed angle from heading to the sound, counter-clockwise positive
     angle_to_sound = self.direction.angle_between(direction_to_sound)
+    # force vector along the line to the sound: f > 0 points to it, f < 0 away
+    self.response_force_vector = direction_to_sound * force
+
+    turning_term = np.sin(angle_to_sound)
 
     max_turn_per_step = (
         np.radians(self.parameters_df["FORCE_MAX_ROTATION_SPEED"]) * time_step
     )
     turn_per_step = np.clip(
-        self.parameters_df["FORCE_TURNING_GAIN"] * force * angle_to_sound * time_step,
+        self.parameters_df["FORCE_TURNING_GAIN"] * force * turning_term * time_step,
         -max_turn_per_step,
         max_turn_per_step,
     )
@@ -231,6 +234,12 @@ def decide_next_direction_based_on_force(self, detected_sound_objects):
         0.0,
         self.parameters_df["FORCE_MAX_SPEED"],
     )
+    # print(f"speed agent {self.id} = {speed}")
+    if speed == 0 or np.abs(turn_per_step) == max_turn_per_step:
+        print(
+            f"Bat {self.id} has hit the speed or turn limit: speed={speed}, turn={turn_per_step}"
+        )
+
     response_type = "attraction_passive" if force > 0 else "repulsion_passive"
 
     return direction_to_sound, response_type, turn_per_step, speed

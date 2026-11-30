@@ -26,6 +26,7 @@ from data_storage.handle_data_storage import handle_data_storage
 from scores.local_polarization_score import compute_local_polarization
 from scores.milling_score import compute_milling
 from scores.polarization_score import compute_polarization
+from scores.collision_scores import compute_collision_counts_and_length
 from supporting_files.handle_reflections import handle_reflections
 from supporting_files.utilities import (
     creation_time_calculation,
@@ -335,6 +336,10 @@ class Simulation:
             "bat_response_vector": [
                 (bat.next_direction.x, bat.next_direction.y) for bat in self.bats
             ],
+            "bat_force_vector": [
+                (bat.response_force_vector.x, bat.response_force_vector.y)
+                for bat in self.bats
+            ],
             "response_type": [bat.response_type for bat in self.bats],
             "bat_ipi_matrix_for_consistency": [
                 bat.ipi_matrix_for_consistency for bat in self.bats
@@ -343,10 +348,10 @@ class Simulation:
             "bat_ipi_matrix_for_sensory_volume": [
                 bat.ipi_matrix_for_sensory_volume for bat in self.bats
             ],
-            # "polarization_score": compute_polarization(bat_directions),
-            # "local_polarization_score": compute_local_polarization(
-            #     bat_directions, bat_positions, self.parameters_df, 2, "mean"
-            # )[0],
+            "polarization_score": compute_polarization(bat_directions),
+            "local_polarization_score": compute_local_polarization(
+                bat_directions, bat_positions, self.parameters_df, 2, "mean"
+            )[0],
             # "local_polarization_score_list": [
             #     compute_local_polarization(
             #         bat_directions, bat_positions, self.parameters_df, 2, bat.id
@@ -362,7 +367,7 @@ class Simulation:
             #     )[1]
             #     for bat in self.bats
             # ],
-            # "milling_score": compute_milling(bat_directions, bat_positions),
+            "milling_score": compute_milling(bat_directions, bat_positions),
         }
 
         return dictionary_w_information

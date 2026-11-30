@@ -173,11 +173,11 @@ def visualize(
         ffwriter = animation.FFMpegWriter(fps=parameters_df["FRAME_RATE"])
         with tqdm(total=len(history), desc="Animating") as progress_bar:
             ani.save(
-                save_animation + f"/animation_without_sound_id_{unique_id}.mp4",
+                save_animation + f"/animation_{unique_id}.mp4",
                 writer=ffwriter,
                 progress_callback=lambda i, n: progress_bar.update(1),
             )
         print("Animation saved.")
 
-    # plt.show()
+    plt.show()
     plt.clf()

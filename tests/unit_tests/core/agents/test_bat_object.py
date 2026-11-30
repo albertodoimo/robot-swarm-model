@@ -42,7 +42,7 @@ class TestBatObject(unittest.TestCase):
         self.assertTrue(isinstance(self.bat.position, Vector))
         self.assertTrue(isinstance(self.bat.direction, Vector))
         self.assertTrue(self.bat.speed == self.mock_parameters["BAT_FAST_SPEED"])
-        self.assertTrue(self.bat.radius == self.mock_parameters["BAT_RADIUS"])
+        self.assertTrue(self.bat.radius == self.mock_parameters["ROBOT_RADIUS"])
         self.assertTrue(len(self.bat.emitted_sounds) == 0)
 
     def test_self_id_counter(self):

@@ -29,7 +29,7 @@ class TestComputeCollisionCountsAndLength(unittest.TestCase):
         params = {
             "ARENA_WIDTH": 10.0,
             "ARENA_LENGTH": 10.0,
-            "BAT_RADIUS": 0.5,
+            "ROBOT_RADIUS": 0.5,
         }
         # 2 bats, 2 time steps, positions far apart
         positions = [
@@ -51,7 +51,7 @@ class TestComputeCollisionCountsAndLength(unittest.TestCase):
         params = {
             "ARENA_WIDTH": 10.0,
             "ARENA_LENGTH": 10.0,
-            "BAT_RADIUS": 0.5,
+            "ROBOT_RADIUS": 0.5,
         }
         # Bat at wall boundary
         positions = [
@@ -72,7 +72,7 @@ class TestComputeCollisionCountsAndLength(unittest.TestCase):
         params = {
             "ARENA_WIDTH": 10.0,
             "ARENA_LENGTH": 10.0,
-            "BAT_RADIUS": 0.5,
+            "ROBOT_RADIUS": 0.5,
         }
         # 2 bats very close (collision)
         positions = [

@@ -18,7 +18,7 @@ def compute_collision_counts_and_length(bat_positions, parameters_df):
     """
     arena_width = parameters_df["ARENA_WIDTH"]
     arena_length = parameters_df["ARENA_LENGTH"]
-    bat_radius = parameters_df["BAT_RADIUS"]
+    bat_radius = parameters_df["ROBOT_RADIUS"]
 
     collision_counter = 0
     wall_collision_counter = 0
