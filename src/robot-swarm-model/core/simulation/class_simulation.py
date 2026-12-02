@@ -232,7 +232,13 @@ class Simulation:
         distance_covered_by_agents = [bat.log_distance_moved for bat in self.bats]
         min_distance_covered = np.min(distance_covered_by_agents)
         time_step = 0
-        while min_distance_covered < self.parameters_df["DISTANCE_CAP"]:
+        # safety stop: a run that never reaches DISTANCE_CAP would otherwise
+        # grow its history until the machine runs out of memory
+        max_time = self.parameters_df["MAX_TIME_FOR_DISTANCE_RUN"]
+        while (
+            min_distance_covered < self.parameters_df["DISTANCE_CAP"]
+            and time_step < max_time
+        ):
 
             time_step += self.parameters_df["TIME_STEP"]
             try:

@@ -42,9 +42,7 @@ from scores.run_all_score_calculations import (
 from plotting.visualizer import visualize
 from scores.run_all_score_calculations import given_history_list_generate_score_files
 from simulation.class_simulation import Simulation
-
-from plotting.common import stitch_together_history_lists
-from simulation.class_simulation import Simulation
+from supporting_files.utilities import load_parameters
 from numpy.lib.stride_tricks import sliding_window_view
 
 
@@ -75,7 +73,7 @@ def run_simulation_w_score_calcs(cfg: DictConfig) -> float:
         OUTPUT_DIR,
         store_history=True,
         store_data_for_plotting=True,
-        termination_criteria="distance",
+        termination_criteria="time",
     )
     sim.run()
 
@@ -93,7 +91,10 @@ def run_simulation_w_score_calcs(cfg: DictConfig) -> float:
         range_of_distance_for_local_score=np.arange(0.5, 1.5, 0.5),
     )
 
-    bat_positions_raw, parameters_df, *_ = stitch_together_history_lists(OUTPUT_DIR)
+    # history_list is already loaded and time-sorted above; reading the pickles
+    # a second time doubled peak memory and got long runs OOM-killed
+    bat_positions_raw = history_list
+    parameters_df = load_parameters(OUTPUT_DIR + "/parameters_used.json")
     bat_positions, bat_directions = filter_bat_positions_from_history(bat_positions_raw)
     (
         wall_collision,
