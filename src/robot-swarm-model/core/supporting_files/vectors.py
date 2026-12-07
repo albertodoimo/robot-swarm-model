@@ -5,11 +5,44 @@ import random
 
 import numpy as np
 
+# np.round(value, decimals) on one number computes rint(value * 10**decimals) / 10**decimals
+# (round half to even). The helpers below do the same arithmetic with Python floats:
+# same bits, ~10x cheaper than going through numpy for a single number. They return
+# a new np.float64, as np.round does, so stored values keep their type and pickles
+# stay byte-identical.
+_POWERS_OF_TEN = (1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8)
+_copysign = math.copysign
+_isfinite = math.isfinite
+_float64 = np.float64
+
+
+def np_round_scalar(value, decimals):
+    """Same value and type as np.round(value, decimals) for one float, 0 <= decimals <= 8.
+    copysign keeps the sign of zero (rint(-0.3) is -0.0); inf/nan pass through as
+    in numpy. Anything else (ints, arrays, other decimals) goes to np.round."""
+    if isinstance(value, float) and 0 <= decimals <= 8:
+        factor = _POWERS_OF_TEN[decimals]
+        scaled = value * factor
+        if not _isfinite(scaled):
+            return _float64(scaled / factor)
+        return _float64(_copysign(round(scaled), scaled) / factor)
+    return np.round(value, decimals)
+
+
+def round5(value):
+    """np.round(value, 5) for Vector components (same as np_round_scalar(value, 5))."""
+    if isinstance(value, float):
+        scaled = value * 1e5
+        if not _isfinite(scaled):
+            return _float64(scaled / 1e5)
+        return _float64(_copysign(round(scaled), scaled) / 1e5)
+    return np.round(value, 5)
+
 
 class Vector:
     def __init__(self, x=0.0, y=0.0):
-        self.x = np.round(x, 5)
-        self.y = np.round(y, 5)
+        self.x = round5(x)
+        self.y = round5(y)
 
     def __add__(self, other):
         return Vector(self.x + other.x, self.y + other.y)

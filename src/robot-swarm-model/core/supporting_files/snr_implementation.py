@@ -300,6 +300,12 @@ def generate_sound_profile(
     )
     matrix_with_spls = np.zeros(shape=(len(time_axis_given_sound), len(list_of_sounds)))
 
+    # time value -> row indices; same result as np.where(time_axis == t)[0]
+    # (exact float equality) without scanning the axis for every sample
+    rows_for_time = {}
+    for row, time_value in enumerate(time_axis_given_sound.tolist()):
+        rows_for_time.setdefault(time_value, []).append(row)
+
     for i, sound in enumerate(list_of_sounds):
         is_sound_not_focal_sound = (
             sound["sound_object_id"] != focal_sound_object["sound_object_id"]
@@ -313,9 +319,8 @@ def generate_sound_profile(
             )
 
             for j, time_step in enumerate(time_intervals_to_add_intensity):
-                index_to_put_spl = np.where(time_axis_given_sound == time_step)[0]
-
-                matrix_with_spls[index_to_put_spl, i] = sound["all_spl_values"][j]
+                for row in rows_for_time.get(time_step, ()):
+                    matrix_with_spls[row, i] = sound["all_spl_values"][j]
 
     masker_profile = np.array(
         [find_sum_of_db(i, sim_rounding) for i in matrix_with_spls]

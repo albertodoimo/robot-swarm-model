@@ -35,6 +35,8 @@ from supporting_files.utilities import (
 )
 from supporting_files.vectors import Vector
 
+_X_AXIS = Vector(1, 0)  # x axis for the stored heading angles (never modified)
+
 
 # @hydra.main(version_base=None, config_path="../config/", config_name="config")
 def cfg_to_flat_dict(cfg):
@@ -191,11 +193,11 @@ class Simulation:
 
                 # self.handle_reflections(self.time_elapsed) #comment out for remove reflections
 
+                hearing_threshold = self.parameters_df["HEARING_THRESHOLD"]
                 self.sound_objects = [
                     s
                     for s in self.sound_objects
-                    if s.active
-                    and s.current_spl > self.parameters_df["HEARING_THRESHOLD"]
+                    if s.active and s.current_spl > hearing_threshold
                 ]
 
                 self.history.append(self.convert_necessary_information_into_dict())
@@ -257,11 +259,11 @@ class Simulation:
 
                 # self.handle_reflections(self.time_elapsed) #comment out for remove reflections
 
+                hearing_threshold = self.parameters_df["HEARING_THRESHOLD"]
                 self.sound_objects = [
                     s
                     for s in self.sound_objects
-                    if s.active
-                    and s.current_spl > self.parameters_df["HEARING_THRESHOLD"]
+                    if s.active and s.current_spl > hearing_threshold
                 ]
 
                 self.history.append(self.convert_necessary_information_into_dict())
@@ -306,11 +308,12 @@ class Simulation:
         Returns:
             dictionary : dictionary containing current simulation data
         """
-        bat_directions = [
-            (bat.direction.normalize().x, bat.direction.normalize().y)
-            for bat in self.bats
-        ]
+        bat_directions = []
+        for bat in self.bats:
+            normalized_direction = bat.direction.normalize()
+            bat_directions.append((normalized_direction.x, normalized_direction.y))
         bat_positions = [(bat.position.x, bat.position.y) for bat in self.bats]
+        hearing_threshold = self.parameters_df["HEARING_THRESHOLD"]
 
         dictionary_w_information = {
             "time": np.round(self.time_elapsed, self.rounding_based_on_time_step),
@@ -324,7 +327,7 @@ class Simulation:
             "sound_objects": [
                 self.serialize_sound(s)
                 for s in self.sound_objects
-                if s.active and s.current_spl > self.parameters_df["HEARING_THRESHOLD"]
+                if s.active and s.current_spl > hearing_threshold
             ],
             "sound_objects_count": len(self.sound_objects),
             "jammer_positions": [
@@ -334,10 +337,10 @@ class Simulation:
                 (jammer.direction.x, jammer.direction.y) for jammer in self.jammers
             ],
             "next_dir_angle": [
-                bat.next_direction.angle_between(Vector(1, 0)) for bat in self.bats
+                bat.next_direction.angle_between(_X_AXIS) for bat in self.bats
             ],
             "current_dir_angle": [
-                bat.direction.angle_between(Vector(1, 0)) for bat in self.bats
+                bat.direction.angle_between(_X_AXIS) for bat in self.bats
             ],
             "bat_response_vector": [
                 (bat.next_direction.x, bat.next_direction.y) for bat in self.bats

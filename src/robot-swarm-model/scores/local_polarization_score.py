@@ -7,6 +7,8 @@ import math
 import numpy as np
 import scipy as scp
 
+from scores.unit_vectors import normalize_rows
+
 
 def compute_local_polarization(
     bat_directions,
@@ -24,40 +26,53 @@ def compute_local_polarization(
     Returns:
         int: polarization score, ranges from 0 to 1
     """
-    normalized_vectors = [i / np.linalg.norm(i) for i in bat_directions]
+    normalized_vectors = normalize_rows(bat_directions).tolist()
     pair_wise_distance_matrix = scp.spatial.distance_matrix(
         bat_positions, bat_positions
     )
     scores_for_neighbourhood_per_bat = []
     neighbourhood_area = math.pi * (neighbourhood_distance_threshold**2)
     local_density_list = []
-    for i in range(pair_wise_distance_matrix.shape[0]):
-        bats_within_neighbourhood = [i]
-        directions_of_bats_within_neighbourhood = [normalized_vectors[i]]
-        for j in range(pair_wise_distance_matrix.shape[1]):
+    bats_with_neighbours = []
+    mean_direction_of_neighbourhoods = []
+    for i, distances_from_bat_i in enumerate(pair_wise_distance_matrix.tolist()):
+        # sum bat i first, then its neighbours in index order: np.mean(axis=0) over
+        # these rows adds them in exactly this order, so the mean is bit-identical
+        number_of_bats_within_neighbourhood = 1
+        summed_x, summed_y = normalized_vectors[i]
+        for j, distance_to_bat_j in enumerate(distances_from_bat_i):
             if i != j:
-                if pair_wise_distance_matrix[i, j] < neighbourhood_distance_threshold:
-                    bats_within_neighbourhood.append(j)
-                    directions_of_bats_within_neighbourhood.append(
-                        normalized_vectors[j]
-                    )
-        # print(bats_within_neighbourhood)
-        _local_density = (len(bats_within_neighbourhood) - 1) / neighbourhood_area
+                if distance_to_bat_j < neighbourhood_distance_threshold:
+                    number_of_bats_within_neighbourhood += 1
+                    summed_x += normalized_vectors[j][0]
+                    summed_y += normalized_vectors[j][1]
+        _local_density = (number_of_bats_within_neighbourhood - 1) / neighbourhood_area
         local_density_list.append(_local_density)
 
-        if len(bats_within_neighbourhood) <= 1:
+        if number_of_bats_within_neighbourhood <= 1:
             scores_for_neighbourhood_per_bat.append(0)
             continue
 
-        summed_vector_for_neighbourhood = np.mean(
-            directions_of_bats_within_neighbourhood, axis=0
+        # magnitude filled in below, for all neighbourhoods at once
+        scores_for_neighbourhood_per_bat.append(None)
+        bats_with_neighbours.append(i)
+        mean_direction_of_neighbourhoods.append(
+            (
+                summed_x / number_of_bats_within_neighbourhood,
+                summed_y / number_of_bats_within_neighbourhood,
+            )
         )
-        magnitude_of_summed_vector_for_neighbourhood = np.linalg.norm(
-            summed_vector_for_neighbourhood
-        )
-        scores_for_neighbourhood_per_bat.append(
-            magnitude_of_summed_vector_for_neighbourhood
-        )
+
+    if bats_with_neighbours:
+        # same as np.linalg.norm of each mean vector (see normalize_rows)
+        mean_directions = np.array(mean_direction_of_neighbourhoods)
+        magnitudes = np.sqrt(np.vecdot(mean_directions, mean_directions))
+        for i, magnitude_of_summed_vector_for_neighbourhood in zip(
+            bats_with_neighbours, magnitudes
+        ):
+            scores_for_neighbourhood_per_bat[i] = (
+                magnitude_of_summed_vector_for_neighbourhood
+            )
 
     if type_id == "mean":
         local_polarization_score_for_group = np.mean(scores_for_neighbourhood_per_bat)

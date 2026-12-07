@@ -73,7 +73,7 @@ def run_simulation_w_score_calcs(cfg: DictConfig) -> float:
         OUTPUT_DIR,
         store_history=True,
         store_data_for_plotting=True,
-        termination_criteria="time",
+        termination_criteria="distance",  # time or distance
     )
     sim.run()
 
@@ -83,25 +83,18 @@ def run_simulation_w_score_calcs(cfg: DictConfig) -> float:
         f"job_number_{hydra_job_num}",
     )
 
-    given_history_list_generate_score_files(
+    # also returns the inter-bat collision count, computed from this same history
+    _, bat_bat_collision, _ = given_history_list_generate_score_files(
         history_list,
         hydra_job_dir,
         job_uuid,
         hydra_job_num,
-        range_of_distance_for_local_score=np.arange(0.5, 1.5, 0.5),
+        range_of_distance_for_local_score=np.arange(0.5, 2, 0.5),
     )
 
     # history_list is already loaded and time-sorted above; reading the pickles
     # a second time doubled peak memory and got long runs OOM-killed
     bat_positions_raw = history_list
-    parameters_df = load_parameters(OUTPUT_DIR + "/parameters_used.json")
-    bat_positions, bat_directions = filter_bat_positions_from_history(bat_positions_raw)
-    (
-        wall_collision,
-        bat_bat_collision,
-        timeseries_wall_collision,
-        timeseries_bat_bat_collision,
-    ) = compute_collision_counts_and_length(bat_positions, parameters_df)
     # the run stops once the slowest robot travels DISTANCE_CAP: less means it crashed
     distance_covered = np.min(history_list[-1]["bat_distance_covered"])
     transient_frames = int(30 / cfg.arena.TIME_STEP)
@@ -111,31 +104,33 @@ def run_simulation_w_score_calcs(cfg: DictConfig) -> float:
     ):
         return np.inf
 
-    pol_time_series = [
-        compute_polarization(bat_direction_frame)
-        for bat_direction_frame in bat_directions
-    ]
+    # polarization and local polarization (0.5, 1 and 1.5 m) of every frame are in
+    # the timeseries csv written by given_history_list_generate_score_files above
+    # pol_time_series = [
+    #     compute_polarization(bat_direction_frame)
+    #     for bat_direction_frame in bat_directions
+    # ]
     # milling_time_series = [
     #     compute_milling(bat_direction_frame, bat_positions[i])
     #     for i, bat_direction_frame in enumerate(bat_directions)
     # ]
 
     # compute_local_polarization returns (score, local_density); keep the score
-    local_polarization_list = [
-        compute_local_polarization(
-            bat_directions_frame,
-            bat_positions[i],
-            parameters_df,
-            1,
-            "mean",
-        )[0]
-        for i, bat_directions_frame in enumerate(bat_directions)
-    ]
+    # local_polarization_list = [
+    #     compute_local_polarization(
+    #         bat_directions_frame,
+    #         bat_positions[i],
+    #         parameters_df,
+    #         1,
+    #         "mean",
+    #     )[0]
+    #     for i, bat_directions_frame in enumerate(bat_directions)
+    # ]
 
     # skip the first 30 s of simulated time (one history frame per TIME_STEP)
-    local_polarization_steady = local_polarization_list[transient_frames:]
+    # local_polarization_steady = local_polarization_list[transient_frames:]
 
-    mean_pol_of_group = np.mean(pol_time_series[transient_frames:])
+    # mean_pol_of_group = np.mean(pol_time_series[transient_frames:])
     # mena_milling_of_group = np.mean(milling_time_series)
     # print(total_collision_rate, max_pol_of_group, mena_milling_of_group)
 

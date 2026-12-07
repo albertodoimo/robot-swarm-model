@@ -29,19 +29,21 @@ def compute_collision_counts_and_length(bat_positions, parameters_df):
     timeseries_cumulative_wall_collision = []
     timeseries_cumulative_bat_bat_collision = []
 
+    collision_distance = 2 * bat_radius
+
     for position_frame in bat_positions:
         distance_matrix = scp.spatial.distance_matrix(position_frame, position_frame)
         track_collision_in_current_frame_w_bats = []
         track_collision_in_current_frame_w_walls = []
 
-        for i in range(distance_matrix.shape[0]):
-            for j in range(distance_matrix.shape[0]):
-                if i < j:
-                    if distance_matrix[i, j] < 2 * bat_radius:
-                        track_collision_in_current_frame_w_bats.append((i, j))
-                        if (i, j) not in track_collision_in_last_frame_w_bats:
-                            collision_counter += 1
-                            batbat_collision_counter += 1
+        # pairs i < j in the same order as before; tolist() gives the same values
+        for i, distances_from_bat_i in enumerate(distance_matrix.tolist()):
+            for j in range(i + 1, len(distances_from_bat_i)):
+                if distances_from_bat_i[j] < collision_distance:
+                    track_collision_in_current_frame_w_bats.append((i, j))
+                    if (i, j) not in track_collision_in_last_frame_w_bats:
+                        collision_counter += 1
+                        batbat_collision_counter += 1
 
         for i, bat in enumerate(position_frame):
 

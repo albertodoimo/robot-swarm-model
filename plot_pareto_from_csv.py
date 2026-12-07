@@ -6,13 +6,18 @@ Objectives, as in run_simulation_for_optima.py:
     - mean local polarization (range 1.0), maximize
 
 Usage:
-    python plot_pareto_from_csv.py [summary_all_jobs.csv]
+    python plot_pareto_from_csv.py [summary_all_jobs.csv] [config.yaml]
 or, to see the interactive plot inside VS Code: right click in the editor >
 "Run Current File in Interactive Window" (or "Run Cell" above the # %% line).
+
+The optimized parameters are the ones swept in the run (hydra.sweeper.params),
+read from config.yaml if given, else from the multirun.yaml Hydra saves next to
+the summary csv, else from DEFAULT_CONFIG_FILE.
 """
 
 # %%
 
+import os
 import sys
 
 import matplotlib.pyplot as plt
@@ -20,8 +25,10 @@ from matplotlib.patches import Patch
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+import plotly.express as px
 import plotly.io as pio
 import seaborn as sns
+import yaml
 from plotly.subplots import make_subplots
 
 # inside a Jupyter kernel (VS Code Interactive Window) show plotly inline
@@ -30,25 +37,17 @@ if "ipykernel" in sys.modules:
 
 # DEFAULT_SUMMARY_FILE = "/media/alberto/T7 Shield/Alberto Doimo/optimization_results_2026_10_26/summary_all_jobs.csv"
 # DEFAULT_SUMMARY_FILE = "/media/alberto/T7 Shield/Alberto Doimo/simulation/optimization_results_2026_10_28/summary_all_jobs.csv"
-DEFAULT_SUMMARY_FILE = "/home/alberto/Documents/ActiveSensingCollectives_lab/Swarm_simulation/robot-swarm-model/optimization_results_2026_10_28/summary_all_jobs_with_resume.csv"
+DEFAULT_SUMMARY_FILE = "/home/alberto/Documents/ActiveSensingCollectives_lab/Swarm_simulation/robot-swarm-model/optimization_results_2026_11_30/summary_all_jobs.csv"
+DEFAULT_CONFIG_FILE = "/home/alberto/Documents/ActiveSensingCollectives_lab/Swarm_simulation/robot-swarm-model/src/robot-swarm-model/core/config/optimization_config.yaml"
 POLARIZATION_KEY = "mean local polarization, range 1.0"
 GLOBAL_POLARIZATION_KEY = "mean polarization"
 # scores (y) for the scores-vs-parameters plot: column name -> axis label
 SCORES = {
     "normalized collision rate": "Collision rate (normalized 0-1)",
     POLARIZATION_KEY: "Local polarization (range 1.0)",
-    GLOBAL_POLARIZATION_KEY: "Polarization",
+    GLOBAL_POLARIZATION_KEY: "mean polarization",
 }
 SCORE_COLORS = ["#d62728", "#1f77b4", "#2ca02c"]
-OPTIMIZED_PARAMETERS = [
-    "CALL_RATE",
-    "NUM_BATS",
-    "SLOW_SPEED",
-    "ANGLE_RANGE_FOR_REPULSION",
-    "ANGLE_RANGE_FOR_ATTRACTION",
-    "NOISE_IN_CALL_RATE",
-    "ROTATION_CALL_RATE_PRODUCT",
-]
 # marker shape per CALL_RATE value (in increasing order); 3d supports only these
 CALL_RATE_SYMBOLS = [
     "circle",
@@ -64,16 +63,37 @@ CALL_RATE_SYMBOLS = [
 NUM_BATS_COLORS = ["#1f77b4", "#2ca02c", "#9467bd", "#ff7f0e", "#8c564b"]
 # font size of all text in the per-group-size plot
 TEXT_SIZE = 14
+# axis label of every score; parameters are labelled with their own name
+AXIS_LABELS = {
+    "collision rate": "Interbat collision rate (collisions / s)",
+    "normalized collision rate": "Collision rate (normalized 0-1)",
+    POLARIZATION_KEY: "Mean local polarization (range 1.0)",
+    GLOBAL_POLARIZATION_KEY: "Mean polarization",
+}
+# a colour column with at most this many values gets one colour per value,
+# otherwise a continuous colour scale
+MAX_COLOR_CATEGORIES = len(px.colors.qualitative.Plotly)
+# custom-axes plot: any column of the summary csv, score or parameter.
+# CUSTOM_Z = None for a 2d plot, CUSTOM_COLOR / CUSTOM_SYMBOL = None for a
+# single colour / shape
+CUSTOM_X = "mean polarization"
+CUSTOM_Y = "mean milling"
+CUSTOM_Z = "interbat collision total"
+CUSTOM_COLOR = "NUM_BATS"
+CUSTOM_SYMBOL = "CALL_RATE"
+# score-heatmap plot: score shown as colour, and the group size and force
+# stiffness of the jobs to keep (None for all jobs)
+HEATMAP_SCORE = GLOBAL_POLARIZATION_KEY
+HEATMAP_NUM_BATS = 10
+HEATMAP_FORCE_STIFFNESS = 1.0
 
 
-def plot_interactive_pareto(summary_df, pareto_df, output_file):
+def plot_interactive_pareto(summary_df, pareto_df, parameters, output_file):
     """Interactive 3d Pareto plot (collision rate, local polarization, global
     polarization): marker shape = CALL_RATE, colour = NUM_BATS, Pareto points
     large and opaque, all other jobs small and faded. Hovering a point shows
     its job id and the optimized parameters. Saved as a standalone html file."""
-    hover_columns = (
-        ["job id"] + OPTIMIZED_PARAMETERS + ["duration (min)", "distance travelled"]
-    )
+    hover_columns = ["job id"] + parameters + ["duration (min)", "distance travelled"]
     hovertemplate = (
         "collision rate: %{x:.3f}<br>"
         "local polarization: %{y:.3f}<br>"
@@ -166,7 +186,7 @@ def plot_interactive_pareto(summary_df, pareto_df, output_file):
     fig.show()
 
 
-def plot_pareto_per_group_size(summary_df, output_file):
+def plot_pareto_per_group_size(summary_df, parameters, output_file):
     """One 3d Pareto plot per NUM_BATS value, side by side in one html file.
     Each Pareto front is computed only among the jobs with that group size
     (minimize collision rate, maximize local and global polarization).
@@ -174,9 +194,7 @@ def plot_pareto_per_group_size(summary_df, output_file):
     small and faded, red surface through the Pareto points. All panels share
     the same axis ranges. Hovering a point shows its job id and the optimized
     parameters."""
-    hover_columns = (
-        ["job id"] + OPTIMIZED_PARAMETERS + ["duration (min)", "distance travelled"]
-    )
+    hover_columns = ["job id"] + parameters + ["duration (min)", "distance travelled"]
     hovertemplate = (
         "collision rate: %{x:.3f}<br>"
         "local polarization: %{y:.3f}<br>"
@@ -316,13 +334,141 @@ def plot_pareto_per_group_size(summary_df, output_file):
     fig.show()
 
 
-def plot_scores_vs_parameters(summary_df, pareto_df, output_file):
+def plot_custom_axes(
+    summary_df, parameters, x, y, z=None, color=None, symbol=None, output_file=None
+):
+    """Scatter plot with any columns of the summary on the axes, scores or
+    parameters: 2d if z is None, else 3d. color and symbol are two more
+    columns for the marker colour and shape (None for a single one). Pareto
+    jobs (summary_df["pareto"]) large and opaque, all other jobs small and
+    faded. Hovering a point shows its job id and the optimized parameters.
+    Saved as a standalone html file if output_file is given."""
+    plot_df = summary_df.copy()
+    category_orders = {}
+    common = dict(
+        x=x,
+        y=y,
+        color=color,
+        symbol=symbol,
+        labels=AXIS_LABELS,
+        hover_data=["job id"] + parameters,
+        category_orders=category_orders,
+    )
+    # few values: one colour per value, the same in the faded and Pareto
+    # points; many values: continuous scale over the full range
+    if color is not None:
+        if plot_df[color].nunique() <= MAX_COLOR_CATEGORIES:
+            values = [str(v) for v in sorted(plot_df[color].unique())]
+            plot_df[color] = plot_df[color].astype(str)
+            category_orders[color] = values
+            common["color_discrete_map"] = dict(
+                zip(values, px.colors.qualitative.Plotly)
+            )
+        else:
+            common["range_color"] = [plot_df[color].min(), plot_df[color].max()]
+    # one shape per value; 3d supports only the shapes in CALL_RATE_SYMBOLS
+    if symbol is not None:
+        values = [str(v) for v in sorted(plot_df[symbol].unique())]
+        if z is not None and len(values) > len(CALL_RATE_SYMBOLS):
+            raise ValueError(
+                f"{symbol} has {len(values)} values, 3d plots have only "
+                f"{len(CALL_RATE_SYMBOLS)} marker shapes"
+            )
+        plot_df[symbol] = plot_df[symbol].astype(str)
+        category_orders[symbol] = values
+        common["symbol_map"] = dict(zip(values, CALL_RATE_SYMBOLS))
+    if z is None:
+        scatter = px.scatter
+        sizes = (5, 9)
+    else:
+        scatter = px.scatter_3d
+        common["z"] = z
+        sizes = (3, 5)
+
+    fig = scatter(plot_df[~plot_df["pareto"]], opacity=0.3, **common)
+    fig.update_traces(marker_size=sizes[0])
+    pareto_fig = scatter(plot_df[plot_df["pareto"]], **common)
+    pareto_fig.update_traces(marker_size=sizes[1], showlegend=False)
+    fig.add_traces(pareto_fig.data)
+
+    fig.update_layout(
+        title="Pareto jobs opaque, all other jobs faded",
+        font=dict(size=TEXT_SIZE),
+    )
+    if output_file is not None:
+        fig.write_html(output_file)
+    fig.show()
+
+
+def plot_score_heatmap(
+    summary_df, output_file, score, num_bats=None, force_stiffness=None
+):
+    """Heatmap of one score (colour scale fixed to 0-1) over FORCE_TURNING_GAIN
+    (x) and the ratio FORCE_TURNING_GAIN / FORCE_SPEED_GAIN (y). Every cell is
+    the mean score of all jobs with that pair of values (the other parameters
+    vary within it); pairs that were not run are left blank. Only the jobs
+    with num_bats robots and with FORCE_STIFFNESS == force_stiffness if given.
+    Saved as a pdf."""
+    ratio = "FORCE_TURNING_GAIN / FORCE_SPEED_GAIN"
+    plot_df = summary_df
+    if num_bats is not None:
+        plot_df = plot_df[plot_df["NUM_BATS"] == num_bats]
+    if force_stiffness is not None:
+        # isclose: float values saved in the csv may not match exactly
+        plot_df = plot_df[np.isclose(plot_df["FORCE_STIFFNESS"], force_stiffness)]
+    # rounded so that float errors do not split equal ratios
+    plot_df = plot_df.assign(
+        **{
+            ratio: (plot_df["FORCE_TURNING_GAIN"] / plot_df["FORCE_SPEED_GAIN"]).round(
+                3
+            )
+        }
+    )
+    means = plot_df.pivot_table(
+        index="FORCE_SPEED_GAIN",
+        columns="FORCE_TURNING_GAIN",
+        values=score,
+        aggfunc="mean",
+    )
+    # same values on both axes (every value of either column, rounded so that
+    # float errors such as 0.7000000000000001 do not split equal values);
+    # pairs that were not run are left blank. Largest value on top.
+    means.index = means.index.round(3)
+    means.columns = means.columns.round(3)
+    values = sorted(set(means.index) | set(means.columns))
+    means = means.reindex(index=values[::-1], columns=values)
+
+    fig, ax = plt.subplots(figsize=(0.6 * len(values) + 2, 0.6 * len(values) + 1))
+    sns.heatmap(
+        means,
+        vmin=0.7,
+        vmax=0.8,
+        cmap="viridis",
+        annot=True,
+        fmt=".2f",
+        annot_kws=dict(size=8),
+        cbar_kws=dict(label=AXIS_LABELS.get(score, score)),
+        square=True,
+        ax=ax,
+    )
+    title = AXIS_LABELS.get(score, score)
+    if num_bats is not None:
+        title += f", {num_bats} robots"
+    if force_stiffness is not None:
+        title += f", stiffness {force_stiffness}"
+    ax.set_title(title)
+    fig.tight_layout()
+    fig.savefig(output_file, bbox_inches="tight")
+    plt.show()
+
+
+def plot_scores_vs_parameters(summary_df, pareto_df, parameters, output_file):
     """One subplot per optimized parameter, each a seaborn ridge plot with the
     scores on x and one ridge per parameter value on y: for every score its
     own ridge (violin cut to its upper half), every job as a jittered point
     below the ridge, and a line through the means. Saved as a pdf."""
     scores_long_df = summary_df.melt(
-        id_vars=OPTIMIZED_PARAMETERS,
+        id_vars=parameters,
         value_vars=list(SCORES),
         var_name="score",
         value_name="value",
@@ -337,15 +483,15 @@ def plot_scores_vs_parameters(summary_df, pareto_df, output_file):
     rain_offset = 0.12 * slot_width
 
     # grid with about as many columns as rows
-    n_cols = int(np.ceil(np.sqrt(len(OPTIMIZED_PARAMETERS))))
-    n_rows = int(np.ceil(len(OPTIMIZED_PARAMETERS) / n_cols))
+    n_cols = int(np.ceil(np.sqrt(len(parameters))))
+    n_rows = int(np.ceil(len(parameters) / n_cols))
     fig, axes = plt.subplots(
         n_rows, n_cols, figsize=(6 * n_cols, 4 * n_rows), squeeze=False
     )
     axes = axes.flatten()
-    for ax in axes[len(OPTIMIZED_PARAMETERS) :]:
+    for ax in axes[len(parameters) :]:
         ax.set_visible(False)
-    for ax, parameter in zip(axes, OPTIMIZED_PARAMETERS):
+    for ax, parameter in zip(axes, parameters):
         # largest parameter value on top
         order = sorted(summary_df[parameter].unique(), reverse=True)
         common = dict(
@@ -434,6 +580,32 @@ def plot_scores_vs_parameters(summary_df, pareto_df, output_file):
     plt.show()
 
 
+def load_optimized_parameters(summary_file, summary_df, config_file=None):
+    """Names of the parameters swept in the run (hydra.sweeper.params), without
+    their config group prefix (agents.CALL_RATE -> CALL_RATE).
+
+    Read from config_file if given, else from the multirun.yaml Hydra saves in
+    the sweep folder (the config the run actually used) if it is next to the
+    summary csv, else from DEFAULT_CONFIG_FILE. Parameters that are not
+    columns of the summary are skipped."""
+    if config_file is None:
+        multirun_file = os.path.join(os.path.dirname(summary_file), "multirun.yaml")
+        config_file = (
+            multirun_file if os.path.exists(multirun_file) else DEFAULT_CONFIG_FILE
+        )
+    with open(config_file) as file:
+        config = yaml.safe_load(file)
+    swept = config["hydra"]["sweeper"]["params"] or {}
+    parameters = [key.split(".")[-1] for key in swept]
+
+    missing = [p for p in parameters if p not in summary_df.columns]
+    if missing:
+        print(f"not in the summary csv, skipped: {missing}")
+    parameters = [p for p in parameters if p in summary_df.columns]
+    print(f"optimized parameters (from {config_file}): {parameters}")
+    return parameters
+
+
 def pareto_mask(objectives):
     """True for every point not dominated by another one.
 
@@ -452,14 +624,18 @@ def pareto_mask(objectives):
 
 
 if __name__ == "__main__":
-    # in a Jupyter kernel sys.argv holds the kernel's own arguments, not a csv
-    if len(sys.argv) > 1 and sys.argv[1].endswith(".csv"):
-        summary_file = sys.argv[1]
-    else:
-        summary_file = DEFAULT_SUMMARY_FILE
+    # in a Jupyter kernel sys.argv holds the kernel's own arguments, so only
+    # take arguments that look like a csv / yaml file
+    csv_args = [arg for arg in sys.argv[1:] if arg.endswith(".csv")]
+    yaml_args = [arg for arg in sys.argv[1:] if arg.endswith((".yaml", ".yml"))]
+    summary_file = csv_args[0] if csv_args else DEFAULT_SUMMARY_FILE
+    config_file = yaml_args[0] if yaml_args else None
     summary_df = pd.read_csv(summary_file)
     summary_df = summary_df.dropna(
         subset=["interbat collision total", POLARIZATION_KEY]
+    )
+    optimized_parameters = load_optimized_parameters(
+        summary_file, summary_df, config_file
     )
 
     summary_df["collision rate"] = (
@@ -490,39 +666,70 @@ if __name__ == "__main__":
     print(
         pareto_df[
             ["job id", "collision rate", POLARIZATION_KEY, GLOBAL_POLARIZATION_KEY]
-            + OPTIMIZED_PARAMETERS
+            + optimized_parameters
         ].to_string(index=False)
     )
     pareto_df.to_csv(summary_file.replace(".csv", "_pareto.csv"), index=False)
 
-    fig, ax = plt.subplots()
-    ax.scatter(collision, polarization, alpha=0.4, color="gray", label="All jobs")
-    ax.plot(
-        pareto_2d_df["collision rate"],
-        pareto_2d_df[POLARIZATION_KEY],
-        "o-",
-        color="red",
-        label="Pareto front",
-    )
-    ax.set_xlabel("Interbat collision rate (collisions / s)")
-    ax.set_ylabel("Mean local polarization (range 1.0)")
-    ax.set_title("Pareto Front")
-    ax.legend()
-    ax.set_box_aspect(1)
+    # fig, ax = plt.subplots()
+    # ax.scatter(collision, polarization, alpha=0.4, color="gray", label="All jobs")
+    # ax.plot(
+    #     pareto_2d_df["collision rate"],
+    #     pareto_2d_df[POLARIZATION_KEY],
+    #     "o-",
+    #     color="red",
+    #     label="Pareto front",
+    # )
+    # ax.set_xlabel("Interbat collision rate (collisions / s)")
+    # ax.set_ylabel("Mean local polarization (range 1.0)")
+    # ax.set_title("Pareto Front")
+    # ax.legend()
+    # ax.set_box_aspect(1)
 
-    plt.savefig(
-        summary_file.replace(".csv", "_pareto.pdf"), dpi=150, bbox_inches="tight"
-    )
-    # plt.show()
+    # plt.savefig(
+    #     summary_file.replace(".csv", "_pareto.pdf"), dpi=150, bbox_inches="tight"
+    # )
+    # # plt.show()
 
-    plot_interactive_pareto(
-        summary_df, pareto_df, summary_file.replace(".csv", "_pareto.html")
-    )
-    plot_pareto_per_group_size(
-        summary_df, summary_file.replace(".csv", "_pareto_per_group_size.html")
-    )
-    plot_scores_vs_parameters(
+    # plot_interactive_pareto(
+    #     summary_df,
+    #     pareto_df,
+    #     optimized_parameters,
+    #     summary_file.replace(".csv", "_pareto.html"),
+    # )
+    # plot_pareto_per_group_size(
+    #     summary_df,
+    #     optimized_parameters,
+    #     summary_file.replace(".csv", "_pareto_per_group_size.html"),
+    # )
+    # plot_custom_axes(
+    #     summary_df,
+    #     optimized_parameters,
+    #     CUSTOM_X,
+    #     CUSTOM_Y,
+    #     CUSTOM_Z,
+    #     color=CUSTOM_COLOR,
+    #     symbol=CUSTOM_SYMBOL,
+    #     output_file=summary_file.replace(".csv", "_custom_axes.html"),
+    # )
+    # plot_scores_vs_parameters(
+    #     summary_df,
+    #     pareto_df,
+    #     optimized_parameters,
+    #     summary_file.replace(".csv", "_scores_vs_parameters.pdf"),
+    # )
+    plot_score_heatmap(
         summary_df,
-        pareto_df,
-        summary_file.replace(".csv", "_scores_vs_parameters.pdf"),
+        summary_file.replace(".csv", "_score_heatmap.pdf"),
+        HEATMAP_SCORE,
+        HEATMAP_NUM_BATS,
+        HEATMAP_FORCE_STIFFNESS,
     )
+
+    # plot_score_heatmap(
+    #     summary_df,
+    #     summary_file.replace(".csv", "_score_heatmap_ratio.pdf"),
+    #     HEATMAP_SCORE,
+    #     HEATMAP_NUM_BATS,
+    #     HEATMAP_FORCE_STIFFNESS,
+    # )

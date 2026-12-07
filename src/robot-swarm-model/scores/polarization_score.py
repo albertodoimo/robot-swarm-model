@@ -4,6 +4,8 @@
 # score is the length of the resultant vector
 import numpy as np
 
+from scores.unit_vectors import normalize_rows
+
 
 def compute_polarization(bat_directions):
     """compute the polarization of a frame of bat directions.
@@ -15,7 +17,7 @@ def compute_polarization(bat_directions):
     Returns:
         int: polarization score, ranges from 0 to 1
     """
-    normalized_vectors = [i / np.linalg.norm(i) for i in bat_directions]
+    normalized_vectors = normalize_rows(bat_directions)
     summed_vector = np.mean(normalized_vectors, axis=0)
     magnitude_of_summed_vector = np.linalg.norm(summed_vector)
     return magnitude_of_summed_vector

@@ -1,9 +1,9 @@
 #time
-SIM_DURATION: 400
+SIM_DURATION: 100
 TIME_STEP: 0.005
 
 #agents
-NUM_BATS: 10
+NUM_BATS: 20
 JAMMER_RESOLUTION: 1000
 OBSTACLE_COUNT: 0
 OBSTACLE_RADIUS: 0.075
@@ -16,10 +16,10 @@ ARENA_TYPE: "bounded"
 
 #spawn region of the agents (rectangle in m, same frame as the arena)
 #null = whole arena with a 0.5 m margin from the walls
-SPAWN_X_MIN: 0
-SPAWN_X_MAX: 1
-SPAWN_Y_MIN: 0
-SPAWN_Y_MAX: 1
+SPAWN_X_MIN: 1
+SPAWN_X_MAX: 2
+SPAWN_Y_MIN: 1
+SPAWN_Y_MAX: 2
 
 #acoustics
 REFLECTION_LOSS: 0
