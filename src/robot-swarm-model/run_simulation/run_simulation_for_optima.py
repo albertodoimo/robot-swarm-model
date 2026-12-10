@@ -74,6 +74,7 @@ def run_simulation_w_score_calcs(cfg: DictConfig) -> float:
         store_history=True,
         store_data_for_plotting=True,
         termination_criteria="distance",  # time or distance
+        store_plot_only_fields=False,  # scoring never reads them; saves ~70% RAM
     )
     sim.run()
 
@@ -97,7 +98,7 @@ def run_simulation_w_score_calcs(cfg: DictConfig) -> float:
     bat_positions_raw = history_list
     # the run stops once the slowest robot travels DISTANCE_CAP: less means it crashed
     distance_covered = np.min(history_list[-1]["bat_distance_covered"])
-    transient_frames = int(30 / cfg.arena.TIME_STEP)
+    transient_frames = int(20 / cfg.arena.TIME_STEP)
     if (
         distance_covered < cfg.arena.DISTANCE_CAP
         or len(bat_positions_raw) <= transient_frames

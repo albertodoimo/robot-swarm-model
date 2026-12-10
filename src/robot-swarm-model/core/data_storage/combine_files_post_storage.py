@@ -45,7 +45,11 @@ def stitch_together_pickle_history_lists_and_store(
     np.append(list_containing_data_from_all_pickle_files, parameter_df)
     make_dir(dir_to_store)
     with gzip.open(dir_to_store + f"/history_{id_for_simulation}.pkl.gz", "wb") as f:
-        pickle.dump(list_containing_data_from_all_pickle_files, f)
+        # fast mode skips the memo of every pickled object, which roughly
+        # doubled peak RAM; history frames have no shared/recursive objects
+        pickler = pickle.Pickler(f, protocol=pickle.HIGHEST_PROTOCOL)
+        pickler.fast = True
+        pickler.dump(list_containing_data_from_all_pickle_files)
     return list_containing_data_from_all_pickle_files
 
 

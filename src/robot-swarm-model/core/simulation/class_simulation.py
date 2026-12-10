@@ -64,6 +64,7 @@ class Simulation:
         store_data_for_plotting=True,
         use_hydra=True,
         termination_criteria="time",
+        store_plot_only_fields=True,
     ):
         if use_hydra:
             parameters_df = cfg_to_flat_dict(cfg)
@@ -105,6 +106,9 @@ class Simulation:
         # find the number of decimal places to set rounding equal to time step size
         self.store_history = store_history
         self.store_data_for_plotting = store_data_for_plotting
+        # False drops the per-frame sensory matrices and sound objects (~70% of
+        # each history frame); only the plotting modules read them, not scoring
+        self.store_plot_only_fields = store_plot_only_fields
         self.rounding_based_on_time_step = len(str(time_step_size).split(".")[1])
 
         self.termination_criteria = termination_criteria
@@ -324,11 +328,6 @@ class Simulation:
             "bat_directions": bat_directions,
             "bat_distance_covered": [bat.log_distance_moved for bat in self.bats],
             "is_bat_rotating": [bat.is_bat_rotating for bat in self.bats],
-            "sound_objects": [
-                self.serialize_sound(s)
-                for s in self.sound_objects
-                if s.active and s.current_spl > hearing_threshold
-            ],
             "sound_objects_count": len(self.sound_objects),
             "jammer_positions": [
                 (jammer.position.x, jammer.position.y) for jammer in self.jammers
@@ -350,13 +349,6 @@ class Simulation:
                 for bat in self.bats
             ],
             "response_type": [bat.response_type for bat in self.bats],
-            "bat_ipi_matrix_for_consistency": [
-                bat.ipi_matrix_for_consistency for bat in self.bats
-            ],
-            "bat_sum_matrix": [bat.memory_window_sum_matrix for bat in self.bats],
-            "bat_ipi_matrix_for_sensory_volume": [
-                bat.ipi_matrix_for_sensory_volume for bat in self.bats
-            ],
             "polarization_score": compute_polarization(bat_directions),
             "local_polarization_score": compute_local_polarization(
                 bat_directions, bat_positions, self.parameters_df, 2, "mean"
@@ -378,6 +370,26 @@ class Simulation:
             # ],
             "milling_score": compute_milling(bat_directions, bat_positions),
         }
+
+        if self.store_plot_only_fields:
+            dictionary_w_information.update(
+                {
+                    "sound_objects": [
+                        self.serialize_sound(s)
+                        for s in self.sound_objects
+                        if s.active and s.current_spl > hearing_threshold
+                    ],
+                    "bat_ipi_matrix_for_consistency": [
+                        bat.ipi_matrix_for_consistency for bat in self.bats
+                    ],
+                    "bat_sum_matrix": [
+                        bat.memory_window_sum_matrix for bat in self.bats
+                    ],
+                    "bat_ipi_matrix_for_sensory_volume": [
+                        bat.ipi_matrix_for_sensory_volume for bat in self.bats
+                    ],
+                }
+            )
 
         return dictionary_w_information
 

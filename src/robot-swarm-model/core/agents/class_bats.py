@@ -643,7 +643,9 @@ class Bat:
             ):
                 self.track_sounds_for_sustained_sounds.pop(0)
 
-            self.list_to_store_sounds.extend(heard_sounds)
+            # never read and never cleared: it grew by every heard sound for the
+            # whole run (~1-2 MB per simulated second with 20 robots)
+            # self.list_to_store_sounds.extend(heard_sounds)
 
             heard_sounds_w_past_detections = []
             for i, past_detections in enumerate(self.track_sounds_for_sustained_sounds):
