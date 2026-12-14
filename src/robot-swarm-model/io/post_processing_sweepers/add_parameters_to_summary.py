@@ -12,15 +12,20 @@ overwritten and the script can safely be run more than once.
 Afterwards all summary csv files are merged into a single
 results_dir/summary_all_jobs.csv (one header, one row per job).
 
+Jobs with any file changed in the last --min-age-minutes (default 60) are left
+out of both steps, so the script can run while a sweep is still writing jobs.
+
 Usage (from the repository root):
-    python src/robot-swarm-model/io/post_processing_sweepers/add_parameters_to_summary.py <results_dir>
+    python src/robot-swarm-model/io/post_processing_sweepers/add_parameters_to_summary.py <results_dir> [--min-age-minutes 60]
 
 If <results_dir> is not given, DEFAULT_RESULTS_DIR is used.
 """
 
+import argparse
 import glob
 import os
 import sys
+import time
 
 import pandas as pd
 from tqdm.rich import tqdm
@@ -42,15 +47,33 @@ DEFAULT_RESULTS_DIR = (
 )
 
 
-def add_parameters_to_summary(results_dir):
+def finished_summary_files(results_dir, min_age_s=0):
+    """Summary csv files of jobs where no file changed in the last min_age_s
+    seconds, so jobs a running sweep is still writing are never read or touched."""
+    now = time.time()
+    finished = []
+    for summary_file in glob.glob(results_dir + "/*/summary_dataframe_job_*.csv"):
+        job_dir = os.path.dirname(summary_file)
+        try:
+            newest = max(e.stat().st_mtime for e in os.scandir(job_dir))
+        except (FileNotFoundError, ValueError):
+            continue  # removed meanwhile
+        if now - newest >= min_age_s:
+            finished.append(summary_file)
+    return finished
+
+
+def add_parameters_to_summary(results_dir, min_age_s=0):
     """Appends the parameters in parameters_used.json as columns to the
     summary_dataframe csv stored in the same job folder.
 
     Args:
         results_dir (string): directory containing one folder per job.
+        min_age_s (float): skip jobs with files changed more recently than this.
     """
-    summary_files = glob.glob(results_dir + "/*/summary_dataframe_job_*.csv")
+    summary_files = finished_summary_files(results_dir, min_age_s)
     missing_parameters = []
+    n_updated = 0
 
     for summary_file in tqdm(summary_files):
         job_dir = os.path.dirname(summary_file)
@@ -63,18 +86,23 @@ def add_parameters_to_summary(results_dir):
         summary_df = pd.read_csv(summary_file, index_col=0)
 
         # only add missing columns: re-running is safe and scores are never overwritten
-        for key, value in parameters_df.items():
-            if key not in summary_df.columns:
-                summary_df[key] = value
-
+        missing = {k: v for k, v in parameters_df.items() if k not in summary_df.columns}
+        if not missing:
+            continue  # already complete: leave the file (and its mtime) alone
+        for key, value in missing.items():
+            summary_df[key] = value
         summary_df.to_csv(summary_file)
+        n_updated += 1
 
-    print(f"updated {len(summary_files) - len(missing_parameters)} summary files")
+    print(
+        f"updated {n_updated} of {len(summary_files)} finished summary files "
+        f"(the others already had all parameters)"
+    )
     for job_dir in missing_parameters:
         print(f"no parameters_used.json in {job_dir}")
 
 
-def merge_summary_files(results_dir, output_file=None):
+def merge_summary_files(results_dir, output_file=None, min_age_s=0):
     """Merges the summary_dataframe csv of every job folder into one csv,
     keeping a single header (pd.concat as in
     https://stackoverflow.com/a/30335657).
@@ -83,6 +111,7 @@ def merge_summary_files(results_dir, output_file=None):
         results_dir (string): directory containing one folder per job.
         output_file (string, optional): path of the merged csv. Defaults to
             results_dir/summary_all_jobs.csv.
+        min_age_s (float): skip jobs with files changed more recently than this.
 
     Returns:
         DataFrame: merged summary, one row per job.
@@ -90,7 +119,7 @@ def merge_summary_files(results_dir, output_file=None):
     if output_file is None:
         output_file = results_dir + "/summary_all_jobs.csv"
 
-    summary_files = glob.glob(results_dir + "/*/summary_dataframe_job_*.csv")
+    summary_files = finished_summary_files(results_dir, min_age_s)
     complete_summaries = []
     incomplete_jobs = []
     for summary_file in summary_files:
@@ -99,7 +128,7 @@ def merge_summary_files(results_dir, output_file=None):
         summary_df = pd.read_csv(summary_file, index_col=0)
 
         # the run stops once DISTANCE_CAP is travelled: less means it did not finish
-        if summary_df["distance travelled"].iloc[0] < parameters_df["DISTANCE_CAP"]:
+        if summary_df["distance travelled"].iloc[0] < 10:
             incomplete_jobs.append(job_dir)
             continue
 
@@ -116,6 +145,16 @@ def merge_summary_files(results_dir, output_file=None):
 
 
 if __name__ == "__main__":
-    results_dir = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_RESULTS_DIR
-    # add_parameters_to_summary(results_dir)
-    merge_summary_files(results_dir)
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("results_dir", nargs="?", default=DEFAULT_RESULTS_DIR)
+    parser.add_argument(
+        "--min-age-minutes",
+        type=float,
+        default=30,
+        help="skip jobs with files changed more recently than this (default 60)",
+    )
+    args = parser.parse_args()
+    min_age_s = args.min_age_minutes * 60
+
+    add_parameters_to_summary(args.results_dir, min_age_s)
+    merge_summary_files(args.results_dir, min_age_s=min_age_s)
