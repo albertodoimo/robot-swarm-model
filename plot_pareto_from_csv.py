@@ -2,7 +2,7 @@
 (see add_parameters_to_summary.py).
 
 Objectives, as in run_simulation_for_optima.py:
-    - interbat collision rate (collisions / SIM_DURATION), minimize
+    - interbat collision rate (collisions per second of the run), minimize
     - mean local polarization (range 1.0), maximize
 
 Usage:
@@ -35,19 +35,24 @@ from plotly.subplots import make_subplots
 if "ipykernel" in sys.modules:
     pio.renderers.default = "vscode"
 
+# remote path cloud
+DEFAULT_CLOUD = "smb://files.uni-konstanz.de/agbeleyur/Alberto/Simulations"
 # DEFAULT_SUMMARY_FILE = "/media/alberto/T7 Shield/Alberto Doimo/optimization_results_2026_10_26/summary_all_jobs.csv"
 # DEFAULT_SUMMARY_FILE = "/media/alberto/T7 Shield/Alberto Doimo/simulation/optimization_results_2026_10_28/summary_all_jobs.csv"
-DEFAULT_SUMMARY_FILE = "/home/alberto/Documents/ActiveSensingCollectives_lab/Swarm_simulation/robot-swarm-model/optimization_results_2026_11_30/summary_all_jobs.csv"
+DEFAULT_SUMMARY_FILE = "/home/alberto/Documents/ActiveSensingCollectives_lab/Swarm_simulation/robot-swarm-model/optimization_results_2026_12_7/summary_all_jobs.csv"
 DEFAULT_CONFIG_FILE = "/home/alberto/Documents/ActiveSensingCollectives_lab/Swarm_simulation/robot-swarm-model/src/robot-swarm-model/core/config/optimization_config.yaml"
 POLARIZATION_KEY = "mean local polarization, range 1.0"
 GLOBAL_POLARIZATION_KEY = "mean polarization"
+MILLING_KEY = "mean milling"
 # scores (y) for the scores-vs-parameters plot: column name -> axis label
 SCORES = {
-    "normalized collision rate": "Collision rate (normalized 0-1)",
-    POLARIZATION_KEY: "Local polarization (range 1.0)",
+    "collision rate": "Collision rate per second (collisions / s)",
+    # local polarization left out: wrong in runs scored before the fix in
+    # run_all_score_calculations.py (mean of score and local density)
+    # POLARIZATION_KEY: "Local polarization (range 1.0)",
     GLOBAL_POLARIZATION_KEY: "mean polarization",
 }
-SCORE_COLORS = ["#d62728", "#1f77b4", "#2ca02c"]
+SCORE_COLORS = ["#d62728", "#2ca02c"]  # local polarization was "#1f77b4"
 # marker shape per CALL_RATE value (in increasing order); 3d supports only these
 CALL_RATE_SYMBOLS = [
     "circle",
@@ -67,8 +72,11 @@ TEXT_SIZE = 14
 AXIS_LABELS = {
     "collision rate": "Interbat collision rate (collisions / s)",
     "normalized collision rate": "Collision rate (normalized 0-1)",
+    "mean local polarization, range 0.5": "Mean local polarization (range 0.5)",
     POLARIZATION_KEY: "Mean local polarization (range 1.0)",
+    "mean local polarization, range 1.5": "Mean local polarization (range 1.5)",
     GLOBAL_POLARIZATION_KEY: "Mean polarization",
+    MILLING_KEY: "Mean milling",
 }
 # a colour column with at most this many values gets one colour per value,
 # otherwise a continuous colour scale
@@ -81,10 +89,17 @@ CUSTOM_Y = "mean milling"
 CUSTOM_Z = "interbat collision total"
 CUSTOM_COLOR = "NUM_BATS"
 CUSTOM_SYMBOL = "CALL_RATE"
-# score-heatmap plot: score shown as colour, and the group size and force
-# stiffness of the jobs to keep (None for all jobs)
-HEATMAP_SCORE = GLOBAL_POLARIZATION_KEY
-HEATMAP_NUM_BATS = 10
+# score-heatmap plot: for every score (shown as colour) one subplot per value
+# of HEATMAP_FACET (None for one subplot with all jobs), all in one figure;
+# and the group size and force stiffness of the jobs to keep (None for all
+# jobs)
+HEATMAP_SCORES = [
+    GLOBAL_POLARIZATION_KEY,
+]
+HEATMAP_FACET = "SLOW_SPEED"
+# how the jobs of a heatmap cell are combined: "max", "mean", "median", ...
+HEATMAP_AGGREGATE = "max"
+HEATMAP_NUM_BATS = 20
 HEATMAP_FORCE_STIFFNESS = 1.0
 
 
@@ -401,63 +416,109 @@ def plot_custom_axes(
 
 
 def plot_score_heatmap(
-    summary_df, output_file, score, num_bats=None, force_stiffness=None
+    summary_df,
+    output_file,
+    scores,
+    num_bats=None,
+    force_stiffness=None,
+    facet=None,
+    aggregate="mean",
+    cmap="viridis",
+    vmax=1,
 ):
-    """Heatmap of one score (colour scale fixed to 0-1) over FORCE_TURNING_GAIN
-    (x) and the ratio FORCE_TURNING_GAIN / FORCE_SPEED_GAIN (y). Every cell is
-    the mean score of all jobs with that pair of values (the other parameters
-    vary within it); pairs that were not run are left blank. Only the jobs
-    with num_bats robots and with FORCE_STIFFNESS == force_stiffness if given.
-    Saved as a pdf."""
-    ratio = "FORCE_TURNING_GAIN / FORCE_SPEED_GAIN"
+    """One figure of heatmaps over FORCE_TURNING_GAIN (x) and the ratio
+    FORCE_ANG_TANG_RATIO (y, = FORCE_SPEED_GAIN / FORCE_TURNING_GAIN): for
+    every score one subplot per value of the column facet (one subplot with
+    all jobs if facet is None), up to 4 per row, every score starting a new
+    row; one shared colour bar, scale 0 to vmax (None: the highest cell of the
+    figure), colormap cmap. Each axis shows only its own values that were run. Every cell is the aggregate ("mean",
+    "max", ...) of the score over all jobs with that pair of values (the other
+    parameters vary within it), with the number of jobs written below it;
+    pairs that were not run are left blank. Only the jobs with num_bats robots
+    and with FORCE_STIFFNESS == force_stiffness if given. Saved as a pdf."""
+    ratio = "FORCE_ANG_TANG_RATIO"
     plot_df = summary_df
     if num_bats is not None:
         plot_df = plot_df[plot_df["NUM_BATS"] == num_bats]
     if force_stiffness is not None:
         # isclose: float values saved in the csv may not match exactly
         plot_df = plot_df[np.isclose(plot_df["FORCE_STIFFNESS"], force_stiffness)]
-    # rounded so that float errors do not split equal ratios
-    plot_df = plot_df.assign(
-        **{
-            ratio: (plot_df["FORCE_TURNING_GAIN"] / plot_df["FORCE_SPEED_GAIN"]).round(
-                3
-            )
-        }
-    )
-    means = plot_df.pivot_table(
-        index="FORCE_SPEED_GAIN",
-        columns="FORCE_TURNING_GAIN",
-        values=score,
-        aggfunc="mean",
-    )
-    # same values on both axes (every value of either column, rounded so that
-    # float errors such as 0.7000000000000001 do not split equal values);
-    # pairs that were not run are left blank. Largest value on top.
-    means.index = means.index.round(3)
-    means.columns = means.columns.round(3)
-    values = sorted(set(means.index) | set(means.columns))
-    means = means.reindex(index=values[::-1], columns=values)
+    # same values on the axes of every subplot; largest ratio on top
+    ratios = sorted(plot_df[ratio].unique(), reverse=True)
+    turning_gains = sorted(plot_df["FORCE_TURNING_GAIN"].unique())
+    if vmax is None:
+        # highest cell over all subplots, so they share one colour scale
+        cell_keys = [ratio, "FORCE_TURNING_GAIN"] + ([facet] if facet else [])
+        vmax = plot_df.groupby(cell_keys)[scores].agg(aggregate).max().max()
 
-    fig, ax = plt.subplots(figsize=(0.6 * len(values) + 2, 0.6 * len(values) + 1))
-    sns.heatmap(
-        means,
-        vmin=0.7,
-        vmax=0.8,
-        cmap="viridis",
-        annot=True,
-        fmt=".2f",
-        annot_kws=dict(size=8),
-        cbar_kws=dict(label=AXIS_LABELS.get(score, score)),
-        square=True,
-        ax=ax,
+    # one subplot per facet value, up to 4 per row; every score starts a row
+    facet_values = sorted(plot_df[facet].unique()) if facet is not None else [None]
+    n_cols = min(4, len(facet_values))
+    rows_per_score = -(-len(facet_values) // n_cols)  # rounded up
+    fig, axes = plt.subplots(
+        len(scores) * rows_per_score,
+        n_cols,
+        figsize=(
+            n_cols * (0.6 * len(turning_gains) + 1.5) + 1,
+            len(scores) * rows_per_score * (0.6 * len(ratios) + 1) + 0.5,
+        ),
+        squeeze=False,
+        layout="constrained",
     )
-    title = AXIS_LABELS.get(score, score)
+    used_axes = []
+    for i, score in enumerate(scores):
+        score_axes = axes[i * rows_per_score : (i + 1) * rows_per_score].flatten()
+        for ax, value in zip(score_axes, facet_values):
+            facet_df = plot_df if facet is None else plot_df[plot_df[facet] == value]
+            pivot = dict(index=ratio, columns="FORCE_TURNING_GAIN", values=score)
+            values = facet_df.pivot_table(**pivot, aggfunc=aggregate).reindex(
+                index=ratios, columns=turning_gains
+            )
+            # number of jobs (with a value of the score) in each cell
+            n_jobs = facet_df.pivot_table(**pivot, aggfunc="count").reindex(
+                index=ratios, columns=turning_gains
+            )
+            # cell text: the value and below it the number of jobs; pairs that
+            # were not run get no text
+            cell_text = np.where(
+                values.notna(),
+                values.map("{:.2f}".format) + "\nn=" + n_jobs.map("{:.0f}".format),
+                "",
+            )
+            sns.heatmap(
+                values,
+                vmin=0,
+                vmax=vmax,
+                cmap=cmap,
+                annot=cell_text,
+                fmt="",
+                annot_kws=dict(size=7),
+                cbar=False,
+                square=False,
+                ax=ax,
+            )
+            title = AXIS_LABELS.get(score, score)
+            if facet is not None:
+                title += f", {facet} = {value}"
+            ax.set_title(title)
+            # axis names once for the whole figure (supxlabel / supylabel)
+            ax.set_xlabel("")
+            ax.set_ylabel("")
+            used_axes.append(ax)
+        # grid cells left over when the facet values do not fill the last row
+        for ax in score_axes[len(facet_values) :]:
+            ax.remove()
+    # one colour bar for all subplots (same colour scale)
+    fig.colorbar(used_axes[0].collections[0], ax=used_axes)
+    fig.supxlabel("FORCE_TURNING_GAIN")
+    fig.supylabel(ratio)
+    title = []
     if num_bats is not None:
-        title += f", {num_bats} robots"
+        title.append(f"{num_bats} robots")
     if force_stiffness is not None:
-        title += f", stiffness {force_stiffness}"
-    ax.set_title(title)
-    fig.tight_layout()
+        title.append(f"stiffness {force_stiffness}")
+    title.append(f"{aggregate} of the n jobs in each cell")
+    fig.suptitle(", ".join(title))
     fig.savefig(output_file, bbox_inches="tight")
     plt.show()
 
@@ -638,13 +699,16 @@ if __name__ == "__main__":
         summary_file, summary_df, config_file
     )
 
-    summary_df["collision rate"] = (
-        summary_df["interbat collision total"] / summary_df["SIM_DURATION"]
+    # per second of the run: runs stop by distance (DISTANCE_CAP), so they
+    # last different times and SIM_DURATION is not their length; duration is
+    # saved in frames (one per TIME_STEP)
+    summary_df["collision rate"] = summary_df["interbat collision total"] / (
+        summary_df["duration"] * summary_df["TIME_STEP"]
     )
-    # scaled to 0-1 by the worst job, to compare with the polarization scores
-    summary_df["normalized collision rate"] = (
-        summary_df["collision rate"] / summary_df["collision rate"].max()
-    )
+    # # scaled to 0-1 by the worst job, to compare with the polarization scores
+    # summary_df["normalized collision rate"] = (
+    #     summary_df["collision rate"] / summary_df["collision rate"].max()
+    # )
     # duration is saved in frames (one per TIME_STEP)
     summary_df["duration (min)"] = (
         summary_df["duration"] * summary_df["TIME_STEP"] / 60
@@ -712,18 +776,43 @@ if __name__ == "__main__":
     #     symbol=CUSTOM_SYMBOL,
     #     output_file=summary_file.replace(".csv", "_custom_axes.html"),
     # )
-    # plot_scores_vs_parameters(
-    #     summary_df,
-    #     pareto_df,
-    #     optimized_parameters,
-    #     summary_file.replace(".csv", "_scores_vs_parameters.pdf"),
-    # )
+    plot_scores_vs_parameters(
+        summary_df,
+        pareto_df,
+        optimized_parameters,
+        summary_file.replace(".csv", "_scores_vs_parameters.pdf"),
+    )
     plot_score_heatmap(
         summary_df,
-        summary_file.replace(".csv", "_score_heatmap.pdf"),
-        HEATMAP_SCORE,
+        summary_file.replace(".csv", f"_score_heatmap_{HEATMAP_AGGREGATE}.pdf"),
+        HEATMAP_SCORES,
         HEATMAP_NUM_BATS,
         HEATMAP_FORCE_STIFFNESS,
+        facet=HEATMAP_FACET,
+        aggregate=HEATMAP_AGGREGATE,
+    )
+    # same heatmap for milling, in its own figure
+    plot_score_heatmap(
+        summary_df,
+        summary_file.replace(".csv", f"_milling_heatmap_{HEATMAP_AGGREGATE}.pdf"),
+        [MILLING_KEY],
+        HEATMAP_NUM_BATS,
+        HEATMAP_FORCE_STIFFNESS,
+        facet=HEATMAP_FACET,
+        aggregate=HEATMAP_AGGREGATE,
+    )
+    # inter-robot collisions (per s, scaled 0-1 by the worst job), own figure
+    plot_score_heatmap(
+        summary_df,
+        summary_file.replace(".csv", f"_collision_heatmap_{HEATMAP_AGGREGATE}.pdf"),
+        ["collision rate"],
+        HEATMAP_NUM_BATS,
+        HEATMAP_FORCE_STIFFNESS,
+        facet=HEATMAP_FACET,
+        aggregate=HEATMAP_AGGREGATE,
+        # reversed: dark = many collisions (bad), as in the other figures
+        cmap="viridis_r",
+        vmax=None,
     )
 
     # plot_score_heatmap(

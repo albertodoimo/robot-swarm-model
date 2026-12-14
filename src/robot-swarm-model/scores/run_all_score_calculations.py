@@ -124,9 +124,11 @@ def given_history_list_generate_score_files(
     keys_for_local_polarization_summary = []
     for distance in range_of_distance_for_local_score:
         local_polarization_list = [
+            # compute_local_polarization returns (score, local_density): keep
+            # the score, or the mean below would average the densities in too
             compute_local_polarization(
                 bat_directions, bat_positions_list[i], parameters_df, distance, "mean"
-            )
+            )[0]
             for i, bat_directions in enumerate(bat_directions_list)
         ]
         list_of_local_polarization_timeseries.append(local_polarization_list)

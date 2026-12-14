@@ -42,9 +42,14 @@ from supporting_files.utilities import load_parameters
 # DEFAULT_RESULTS_DIR = (
 #     "/media/alberto/T7 Shield/Alberto Doimo/optimization_results_2026_10_26"
 # )
-DEFAULT_RESULTS_DIR = (
-    "/media/alberto/T7 Shield/Alberto Doimo/simulation/optimization_results_2026_10_28"
+# the smb share as mounted by the file manager (GVFS, the share must be open
+# in Files): Python cannot open smb:// URLs, only this local path
+DEFAULT_CLOUD = (
+    f"/run/user/{os.getuid()}/gvfs/"
+    "smb-share:server=files.uni-konstanz.de,share=agbeleyur/Alberto/Simulations"
 )
+DEFAULT_RESULTS_DIR = DEFAULT_CLOUD + "/optimization_results_2026_12_7"
+print(f"using default results dir: {DEFAULT_RESULTS_DIR}")
 
 
 def finished_summary_files(results_dir, min_age_s=0):
@@ -86,7 +91,9 @@ def add_parameters_to_summary(results_dir, min_age_s=0):
         summary_df = pd.read_csv(summary_file, index_col=0)
 
         # only add missing columns: re-running is safe and scores are never overwritten
-        missing = {k: v for k, v in parameters_df.items() if k not in summary_df.columns}
+        missing = {
+            k: v for k, v in parameters_df.items() if k not in summary_df.columns
+        }
         if not missing:
             continue  # already complete: leave the file (and its mtime) alone
         for key, value in missing.items():
@@ -119,7 +126,11 @@ def merge_summary_files(results_dir, output_file=None, min_age_s=0):
     if output_file is None:
         output_file = results_dir + "/summary_all_jobs.csv"
 
-    summary_files = finished_summary_files(results_dir, min_age_s)
+    summary_files = glob.glob(results_dir + "/*/summary_dataframe_job_*.csv")
+    if not summary_files:
+        raise FileNotFoundError(
+            f"no */summary_dataframe_job_*.csv found in {results_dir}"
+        )
     complete_summaries = []
     incomplete_jobs = []
     for summary_file in summary_files:
@@ -128,6 +139,7 @@ def merge_summary_files(results_dir, output_file=None, min_age_s=0):
         summary_df = pd.read_csv(summary_file, index_col=0)
 
         # the run stops once DISTANCE_CAP is travelled: less means it did not finish
+        # if summary_df["distance travelled"].iloc[0] < parameters_df["DISTANCE_CAP"]:
         if summary_df["distance travelled"].iloc[0] < 10:
             incomplete_jobs.append(job_dir)
             continue
