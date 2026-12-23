@@ -39,7 +39,7 @@ if "ipykernel" in sys.modules:
 DEFAULT_CLOUD = "smb://files.uni-konstanz.de/agbeleyur/Alberto/Simulations"
 # DEFAULT_SUMMARY_FILE = "/media/alberto/T7 Shield/Alberto Doimo/optimization_results_2026_10_26/summary_all_jobs.csv"
 # DEFAULT_SUMMARY_FILE = "/media/alberto/T7 Shield/Alberto Doimo/simulation/optimization_results_2026_10_28/summary_all_jobs.csv"
-DEFAULT_SUMMARY_FILE = "/home/alberto/Documents/ActiveSensingCollectives_lab/Swarm_simulation/robot-swarm-model/optimization_results_2026_12_7/summary_all_jobs.csv"
+DEFAULT_SUMMARY_FILE = "/home/alberto/Documents/ActiveSensingCollectives_lab/Swarm_simulation/robot-swarm-model/optimization_results_2026_12_7/summary_all_jobs_local_pol_recovered.csv"
 DEFAULT_CONFIG_FILE = "/home/alberto/Documents/ActiveSensingCollectives_lab/Swarm_simulation/robot-swarm-model/src/robot-swarm-model/core/config/optimization_config.yaml"
 POLARIZATION_KEY = "mean local polarization, range 1.0"
 GLOBAL_POLARIZATION_KEY = "mean polarization"
@@ -93,14 +93,34 @@ CUSTOM_SYMBOL = "CALL_RATE"
 # of HEATMAP_FACET (None for one subplot with all jobs), all in one figure;
 # and the group size and force stiffness of the jobs to keep (None for all
 # jobs)
-HEATMAP_SCORES = [
-    GLOBAL_POLARIZATION_KEY,
-]
+
 HEATMAP_FACET = "SLOW_SPEED"
 # how the jobs of a heatmap cell are combined: "max", "mean", "median", ...
 HEATMAP_AGGREGATE = "max"
 HEATMAP_NUM_BATS = 20
 HEATMAP_FORCE_STIFFNESS = 1.0
+# more filters for the heatmaps: column -> one value, a list of values, or
+# None for all values
+HEATMAP_FILTERS = {
+    "SPL_THRESHOLD_FOR_ATTRACTION": 99,  # swept: 93, 96, 99, 102
+    "SPL_THRESHOLD_FOR_REPULSION": 102,  # swept: 99, 102, 105, 108, 111
+}
+# cluster radius of the order-score heatmaps: "attraction range" (of each job), or
+# "range 0.5", "range 1.0", "range 1.5" (m, the same for all jobs)
+CLUSTER_RADIUS = "attraction range"
+# order scores, averaged without the first 20 s of every run (see
+# scores/order_scores.py): column name -> top of the heatmap colour scale
+ORDER_SCORES = {
+    f"mean percolation order, {CLUSTER_RADIUS}, after 20 s": 1,
+    # in robots, up to the whole group
+    f"mean weighted cluster size, {CLUSTER_RADIUS}, after 20 s": HEATMAP_NUM_BATS,
+    f"mean group order, {CLUSTER_RADIUS}, after 20 s": 1,
+    "mean polarization, after 20 s": 1,
+    "mean milling, after 20 s": 1,
+    "mean unsigned rotational order, after 20 s": 1,
+}
+# labelled on two lines, so the heatmap titles do not overlap
+AXIS_LABELS |= {c: c.capitalize().replace(", after", "\nafter") for c in ORDER_SCORES}
 
 
 def plot_interactive_pareto(summary_df, pareto_df, parameters, output_file):
@@ -425,6 +445,7 @@ def plot_score_heatmap(
     aggregate="mean",
     cmap="viridis",
     vmax=1,
+    filters=None,
 ):
     """One figure of heatmaps over FORCE_TURNING_GAIN (x) and the ratio
     FORCE_ANG_TANG_RATIO (y, = FORCE_SPEED_GAIN / FORCE_TURNING_GAIN): for
@@ -433,9 +454,12 @@ def plot_score_heatmap(
     row; one shared colour bar, scale 0 to vmax (None: the highest cell of the
     figure), colormap cmap. Each axis shows only its own values that were run. Every cell is the aggregate ("mean",
     "max", ...) of the score over all jobs with that pair of values (the other
-    parameters vary within it), with the number of jobs written below it;
+    parameters vary within it), with alpha (= ratio * FORCE_TURNING_GAIN) and,
+    if more than one, the number of jobs written below it;
     pairs that were not run are left blank. Only the jobs with num_bats robots
-    and with FORCE_STIFFNESS == force_stiffness if given. Saved as a pdf."""
+    and with FORCE_STIFFNESS == force_stiffness if given, and whose columns
+    match filters ({column: value or list of values, None for all}). Saved as
+    a pdf."""
     ratio = "FORCE_ANG_TANG_RATIO"
     plot_df = summary_df
     if num_bats is not None:
@@ -443,9 +467,18 @@ def plot_score_heatmap(
     if force_stiffness is not None:
         # isclose: float values saved in the csv may not match exactly
         plot_df = plot_df[np.isclose(plot_df["FORCE_STIFFNESS"], force_stiffness)]
+    # only the filters that are set
+    filters = {c: v for c, v in (filters or {}).items() if v is not None}
+    for column, values in filters.items():
+        plot_df = plot_df[plot_df[column].isin(np.atleast_1d(values))]
     # same values on the axes of every subplot; largest ratio on top
     ratios = sorted(plot_df[ratio].unique(), reverse=True)
     turning_gains = sorted(plot_df["FORCE_TURNING_GAIN"].unique())
+    # alpha (FORCE_SPEED_GAIN) = ratio * beta, so it differs in every cell
+    alphas = pd.DataFrame(
+        np.outer(ratios, turning_gains), index=ratios, columns=turning_gains
+    )
+    alpha_text = "\nα=" + alphas.map("{:g}".format)
     if vmax is None:
         # highest cell over all subplots, so they share one colour scale
         cell_keys = [ratio, "FORCE_TURNING_GAIN"] + ([facet] if facet else [])
@@ -478,11 +511,12 @@ def plot_score_heatmap(
             n_jobs = facet_df.pivot_table(**pivot, aggfunc="count").reindex(
                 index=ratios, columns=turning_gains
             )
-            # cell text: the value and below it the number of jobs; pairs that
-            # were not run get no text
+            # cell text: the value, below it alpha and the number of jobs if
+            # more than one; pairs that were not run get no text
+            n_text = ("\nn=" + n_jobs.map("{:.0f}".format)).where(n_jobs > 1, "")
             cell_text = np.where(
                 values.notna(),
-                values.map("{:.2f}".format) + "\nn=" + n_jobs.map("{:.0f}".format),
+                values.map("{:.2f}".format) + alpha_text + n_text,
                 "",
             )
             sns.heatmap(
@@ -510,13 +544,15 @@ def plot_score_heatmap(
             ax.remove()
     # one colour bar for all subplots (same colour scale)
     fig.colorbar(used_axes[0].collections[0], ax=used_axes)
-    fig.supxlabel("FORCE_TURNING_GAIN")
-    fig.supylabel(ratio)
+    fig.supxlabel("FORCE_TURNING_GAIN Beta")
+    fig.supylabel("Alpha / Beta ratio (FORCE_ANG_TANG_RATIO)")
     title = []
     if num_bats is not None:
         title.append(f"{num_bats} robots")
     if force_stiffness is not None:
         title.append(f"stiffness {force_stiffness}")
+    for column, values in filters.items():
+        title.append(f"{column} {values}")
     title.append(f"{aggregate} of the n jobs in each cell")
     fig.suptitle(", ".join(title))
     fig.savefig(output_file, bbox_inches="tight")
@@ -775,45 +811,99 @@ if __name__ == "__main__":
     #     color=CUSTOM_COLOR,
     #     symbol=CUSTOM_SYMBOL,
     #     output_file=summary_file.replace(".csv", "_custom_axes.html"),
+    # # )
+    # plot_scores_vs_parameters(
+    #     summary_df,
+    #     pareto_df,
+    #     optimized_parameters,
+    #     summary_file.replace(".csv", "_scores_vs_parameters.pdf"),
     # )
-    plot_scores_vs_parameters(
-        summary_df,
-        pareto_df,
-        optimized_parameters,
-        summary_file.replace(".csv", "_scores_vs_parameters.pdf"),
+
+    # file-name part for the heatmap filters that are set: their values only,
+    # e.g. "_96_105-108" (attraction 96, repulsion 105 and 108)
+    filter_name = "".join(
+        "_" + "-".join(str(v) for v in np.atleast_1d(values))
+        for values in HEATMAP_FILTERS.values()
+        if values is not None
     )
+    local_polarization_keys = [
+        # "mean local polarization, range 0.5",
+        # POLARIZATION_KEY,
+        "mean local polarization, range 1.5",
+    ]
     plot_score_heatmap(
         summary_df,
-        summary_file.replace(".csv", f"_score_heatmap_{HEATMAP_AGGREGATE}.pdf"),
-        HEATMAP_SCORES,
+        summary_file.replace(
+            ".csv",
+            f"_local_pol_heatmap_{HEATMAP_AGGREGATE}_{local_polarization_keys[0]}{filter_name}.pdf",
+        ),
+        local_polarization_keys,
         HEATMAP_NUM_BATS,
         HEATMAP_FORCE_STIFFNESS,
         facet=HEATMAP_FACET,
         aggregate=HEATMAP_AGGREGATE,
+        filters=HEATMAP_FILTERS,
     )
     # same heatmap for milling, in its own figure
     plot_score_heatmap(
         summary_df,
-        summary_file.replace(".csv", f"_milling_heatmap_{HEATMAP_AGGREGATE}.pdf"),
+        summary_file.replace(
+            ".csv", f"_milling_heatmap_{HEATMAP_AGGREGATE}{filter_name}.pdf"
+        ),
         [MILLING_KEY],
         HEATMAP_NUM_BATS,
         HEATMAP_FORCE_STIFFNESS,
         facet=HEATMAP_FACET,
         aggregate=HEATMAP_AGGREGATE,
+        filters=HEATMAP_FILTERS,
     )
     # inter-robot collisions (per s, scaled 0-1 by the worst job), own figure
     plot_score_heatmap(
         summary_df,
-        summary_file.replace(".csv", f"_collision_heatmap_{HEATMAP_AGGREGATE}.pdf"),
+        summary_file.replace(
+            ".csv", f"_collision_heatmap_{HEATMAP_AGGREGATE}{filter_name}.pdf"
+        ),
         ["collision rate"],
         HEATMAP_NUM_BATS,
         HEATMAP_FORCE_STIFFNESS,
         facet=HEATMAP_FACET,
         aggregate=HEATMAP_AGGREGATE,
+        filters=HEATMAP_FILTERS,
         # reversed: dark = many collisions (bad), as in the other figures
         cmap="viridis_r",
         vmax=None,
     )
+
+    plot_score_heatmap(
+        summary_df,
+        summary_file.replace(
+            ".csv", f"_global_pol_heatmap_{HEATMAP_AGGREGATE}{filter_name}.pdf"
+        ),
+        [GLOBAL_POLARIZATION_KEY],
+        HEATMAP_NUM_BATS,
+        HEATMAP_FORCE_STIFFNESS,
+        facet=HEATMAP_FACET,
+        aggregate=HEATMAP_AGGREGATE,
+        filters=HEATMAP_FILTERS,
+    )
+    # order scores, one figure each
+    for score, vmax in ORDER_SCORES.items():
+        if score not in summary_df:
+            print(f"not in the summary csv, skipped (see add_order_scores.py): {score}")
+            continue
+        plot_score_heatmap(
+            summary_df,
+            summary_file.replace(
+                ".csv", f"_heatmap_{HEATMAP_AGGREGATE}_{score}{filter_name}.pdf"
+            ),
+            [score],
+            HEATMAP_NUM_BATS,
+            HEATMAP_FORCE_STIFFNESS,
+            facet=HEATMAP_FACET,
+            aggregate=HEATMAP_AGGREGATE,
+            filters=HEATMAP_FILTERS,
+            vmax=vmax,
+        )
 
     # plot_score_heatmap(
     #     summary_df,

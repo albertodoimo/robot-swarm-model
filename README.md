@@ -8,6 +8,43 @@
 Use the environment_cocktail_3.yml alongside conda in order to install all the pre-requistite packages needed to run these simulations. This can be come running;
 > conda env create -f environment_cocktail_3.yml
 
+### With uv
+
+The dependencies are pinned in `pyproject.toml` and `uv.lock` (Python 3.12). From the repository root:
+
+```bash
+uv sync                    # creates .venv; --no-dev skips Jupyter and pytest
+uv run python src/robot-swarm-model/run_simulation/run_simulation_for_optima.py
+```
+
+Always run the scripts from the repository root: the code finds its modules and data through relative paths.
+
+---
+## Running the grid sweep on MPCDF Raven
+
+The scripts in `scripts/mpcdf/` run the Optuna grid of `optimization_config.yaml` on one Raven CPU node (72 cores, one trial per core). The simulation does not use a GPU, so they request no GPU nodes. Only login nodes have internet access, so the environment is installed there and the jobs run offline. Results go to `/ptmp/$USER/swarm_runs/`, where files unused for 12 weeks are deleted. Raven is being decommissioned during 2027 (half its nodes go in the third week of January 2027), so fetch your results soon after a run.
+
+On a Raven login node (raven03i or raven04i), in your home directory:
+
+```bash
+git clone https://github.com/albertodoimo/robot-swarm-model.git && cd robot-swarm-model
+bash scripts/mpcdf/setup_env.sh        # uv, Python 3.12, .venv, environment check
+sbatch scripts/mpcdf/verify.sbatch     # 8 real trials: checks the outputs, time and memory per trial
+sbatch scripts/mpcdf/sweep.sbatch      # the full grid, if verify says it fits in 24 h
+```
+
+Job logs are in `/ptmp/$USER/swarm_runs/logs/`. If the grid does not fit in one 24 h job, `sweep.sbatch` shows how to split it into 5 parallel jobs. The sweep job merges the scores into `summary_all_jobs.csv`.
+
+On your PC, copy only the CSV/JSON files back (the ~60 MB history of each trial stays on the cluster):
+
+```bash
+bash scripts/mpcdf/fetch_results.sh <mpcdf_user> ./raven_results <run folder>
+```
+
+The same scripts run on Viper-CPU with `--cpus-per-task=128` and `MPCDF_HOST=viper01i.mpcdf.mpg.de`.
+
+Step-by-step guide with monitoring, the split run and troubleshooting: [scripts/mpcdf/README.md](scripts/mpcdf/README.md).
+
 ---
 ## Parameters of the model 
 

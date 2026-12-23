@@ -41,8 +41,8 @@ NUMBER_OF_CONSISTENT_IPIS_FOR_MOVEMENT: 3
 LOUDNESS_TIME_DELAY_CAP: ${eval:'0.55 / ${.CALL_RATE}'} #start moving after listening, 55% of the ipi (= 1 / CALL_RATE - 0.15 at 3 Hz)
 
 SUSTAIN_SOUNDS: 1 
-SPL_THRESHOLD_FOR_ATTRACTION: 99
-SPL_THRESHOLD_FOR_REPULSION: 102
+SPL_THRESHOLD_FOR_ATTRACTION: 102
+SPL_THRESHOLD_FOR_REPULSION: 111
 ANGLE_RANGE_FOR_ATTRACTION: 40
 ANGLE_RANGE_FOR_REPULSION: 90
 NEIGHBOUR_SELECTION: "random" # "loudest": respond to the loudest cell; "random": respond to a random cell above threshold
@@ -53,7 +53,7 @@ TURN_THROUGH_CALLS: "yes" # "yes": keep turning toward the target across own cal
 RESPONSE_RULE: "force" # "threshold": turn to/away from the selected cell at BAT_ROTATION_SPEED; "force": force based rule, decided once per ipi from SPL_THRESHOLD_FOR_REPULSION - received spl (TURN_THROUGH_CALLS not used)
 FORCE_ANG_TANG_RATIO: 1 # ratio of the angular speed gain over tangential speed gain components of the force;
 FORCE_STIFFNESS: 1 # k: force = k * ln(10) / 20 * (SPL_THRESHOLD_FOR_REPULSION - received spl), i.e. k * ln(r / r_repulsion)
-FORCE_TURNING_GAIN: 0.05  # beta: turn per time step = clip(beta * force * sin(angle) * TIME_STEP, +- FORCE_MAX_ROTATION_SPEED * TIME_STEP), angle to the sound at the decision
+FORCE_TURNING_GAIN: 0.2  # beta: turn per time step = clip(beta * force * sin(angle) * TIME_STEP, +- FORCE_MAX_ROTATION_SPEED * TIME_STEP), angle to the sound at the decision
 FORCE_SPEED_GAIN:  ${eval:'${.FORCE_ANG_TANG_RATIO}*${.FORCE_TURNING_GAIN}'} # alpha: speed = clip(alpha * force * cos(angle) + SLOW_SPEED, 0, FORCE_MAX_SPEED)
 
 FORCE_MAX_SPEED: 1 # m/s, cap on the linear speed of the force based rule

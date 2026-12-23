@@ -20,6 +20,7 @@ from scores.collision_scores import compute_collision_counts_and_length
 from scores.local_polarization_score import compute_local_polarization
 from scores.milling_score import compute_milling
 from scores.nearest_neighbour_distance import compute_nearest_neighbour_distance
+from scores.order_scores import order_timeseries, summarize_after_start
 from scores.polarization_score import compute_polarization
 from scores.space_occupied_scores import space_occupied_score
 
@@ -144,6 +145,14 @@ def given_history_list_generate_score_files(
             ]
         )
 
+    # cluster and unsigned rotation scores of every frame
+    order_scores = order_timeseries(
+        bat_positions_list,
+        bat_directions_list,
+        parameters_df,
+        range_of_distance_for_local_score,
+    )
+
     list_of_timeseries_scores = [
         timeseries_cumulative_bat_bat_collision,
         timeseries_cumulative_wall_collision,
@@ -161,6 +170,7 @@ def given_history_list_generate_score_files(
     list_of_keys_timeseries.extend(keys_for_local_polarization)
 
     dataframe_timeseries = dict(zip(list_of_keys_timeseries, list_of_timeseries_scores))
+    dataframe_timeseries.update(order_scores)
     dataframe_timeseries = pd.DataFrame.from_dict(dataframe_timeseries)
 
     list_of_score_summary = [
@@ -195,6 +205,11 @@ def given_history_list_generate_score_files(
     list_of_summary_keys.extend(keys_for_local_polarization_summary)
 
     dict_score_summary = dict(zip(list_of_summary_keys, list_of_score_summary))
+    # GO and Pi are the polarization and milling over the same part of the run
+    order_scores |= {"polarization": polarization_list, "milling": milling_list}
+    dict_score_summary |= summarize_after_start(
+        order_scores, parameters_df["TIME_STEP"]
+    )
 
     merged_dict_with_params = dict_score_summary | parameters_df
     dataframe_score_summary = pd.DataFrame.from_dict(merged_dict_with_params)
