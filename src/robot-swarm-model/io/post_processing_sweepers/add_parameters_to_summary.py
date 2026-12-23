@@ -140,7 +140,7 @@ def merge_summary_files(results_dir, output_file=None, min_age_s=0):
 
         # the run stops once DISTANCE_CAP is travelled: less means it did not finish
         # if summary_df["distance travelled"].iloc[0] < parameters_df["DISTANCE_CAP"]:
-        if summary_df["distance travelled"].iloc[0] < 10:
+        if summary_df["distance travelled"].iloc[0] < 5:
             incomplete_jobs.append(job_dir)
             continue
 

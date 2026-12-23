@@ -2,9 +2,10 @@
 
 A trial starts when Hydra writes <job>/.hydra/overrides.yaml and ends when the
 scoring writes <job>/timeseries_dataframe_job_*.csv (the summary csv is not used:
-add_parameters_to_summary.py rewrites it later). The joblib launcher starts a
-new batch only when every trial of the previous batch is done, so a batch lasts
-as long as its slowest trial: the projection uses the slowest measured trial.
+add_parameters_to_summary.py rewrites it later). sweep.sbatch hands every grid
+point to the worker pool in one batch and each worker starts the next trial as
+soon as it is free, so the run takes about (trials x mean trial) / workers, plus
+up to one slowest trial for the last trials still running at the end.
 
 Usage:
     .venv/bin/python scripts/mpcdf/trial_stats.py <sweep_dir> --workers 72 [extra Hydra overrides ...]
@@ -42,9 +43,9 @@ def fmt(seconds):
     return f"{seconds / 3600:.1f} h" if seconds >= 3600 else f"{seconds / 60:.1f} min"
 
 
-def projection(n_grid, workers, slowest, mean):
-    batches = math.ceil(n_grid / workers)
-    return batches, batches * slowest, batches * mean
+def projection(n_trials, workers, slowest, mean):
+    """Wall time of n_trials on `workers` cores, handed out one trial at a time."""
+    return n_trials * mean / workers + slowest
 
 
 def main():
@@ -77,19 +78,21 @@ def main():
     n_grid = grid_size(params, extra_overrides)
     budget = HOURS_LIMIT * 3600 * SAFETY
 
-    batches, worst, typical = projection(n_grid, args.workers, slowest, mean)
-    print(f"\nfull grid: {n_grid} trials, {args.workers} workers -> {batches} batches")
-    print(f"  projected {fmt(worst)} (slowest trial per batch), {fmt(typical)} (mean trial per batch)")
+    one_node = projection(n_grid, args.workers, slowest, mean)
+    part_trials = math.ceil(n_grid / args.split)
+    per_part = projection(part_trials, args.workers, slowest, mean)
+    print(f"\nfull grid: {n_grid} trials, {args.workers} workers per node")
+    print(f"  one node:            ~{fmt(one_node)}")
+    print(f"  split over {args.split} nodes:  ~{fmt(per_part)} each ({part_trials} trials per job, "
+          "see the split loop in scripts/mpcdf/sweep.sbatch)")
+    print("  (estimates from the mean trial; a split job whose trials are slower than average takes longer)")
 
-    if worst <= budget:
-        print(f"-> fits one job ({HOURS_LIMIT:.0f} h limit): sbatch scripts/mpcdf/sweep.sbatch")
-        return 0
-
-    part_batches, part_worst, _ = projection(math.ceil(n_grid / args.split), args.workers, slowest, mean)
-    print(f"-> too long for one job. Split into {args.split} jobs of ~{math.ceil(n_grid / args.split)} trials "
-          f"({part_batches} batches, ~{fmt(part_worst)} each): see the split loop in scripts/mpcdf/sweep.sbatch")
-    if part_worst > budget:
-        print("   still too long per job: use more parts or fewer grid values")
+    if one_node <= budget:
+        print(f"-> both fit the {HOURS_LIMIT:.0f} h limit")
+    elif per_part <= budget:
+        print(f"-> one node is too long for {HOURS_LIMIT:.0f} h: use the split run")
+    else:
+        print("-> too long even when split: use more parts (--split) or fewer grid values")
     return 0
 
 

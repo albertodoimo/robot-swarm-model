@@ -36,7 +36,7 @@ cd "$REPO"
 N=$SLURM_CPUS_PER_TASK
 WORKERS=${WORKERS:-72}
 OUT="$RUNS_ROOT/verify_$SLURM_JOB_ID"
-mkdir -p "$OUT"  # the Optuna sqlite file is created before Hydra makes the folder
+mkdir -p "$OUT"
 
 echo "== 1/4 environment on $(hostname), offline"
 srun "$PY" scripts/mpcdf/check_env.py
@@ -50,11 +50,12 @@ fi
 START=$(date +%s)
 srun "${TIMER[@]}" "$PY" src/robot-swarm-model/run_simulation/run_simulation_for_optima.py \
     hydra.sweep.dir="$OUT" \
-    "hydra.sweeper.storage='sqlite:///$OUT/study.db'" \
+    hydra.sweeper.storage=null \
     hydra.sweeper.study_name=verify \
     hydra.sweeper.n_trials="$N" \
     hydra.sweeper.n_jobs="$N" \
-    hydra.launcher.n_jobs="$N"
+    hydra.launcher.n_jobs="$N" \
+    hydra.launcher.batch_size=1
 echo "mini sweep took $(( ($(date +%s) - START) / 60 )) min"
 
 echo
@@ -65,7 +66,7 @@ echo "$N_SUMMARY of $N trials wrote summary_dataframe_job_*.csv"
 "$PY" scripts/mpcdf/trial_stats.py "$OUT" --workers "$WORKERS"
 "$PY" src/robot-swarm-model/io/post_processing_sweepers/add_parameters_to_summary.py \
     "$OUT" --min-age-minutes 0 \
-    || echo "WARNING: merge failed (it skips trials with distance travelled < 10 m; all may have crashed)"
+    || echo "WARNING: merge failed (it skips trials with distance travelled < 5 m; all may have crashed)"
 [ -f "$OUT/summary_all_jobs.csv" ] && echo "summary_all_jobs.csv: $(( $(wc -l < "$OUT/summary_all_jobs.csv") - 1 )) rows"
 
 echo

@@ -36,5 +36,5 @@ SOUND_SPEED: 343
 AIR_ABSORPTION: 0
 seed: 159
 
-DISTANCE_CAP: 20
-MAX_TIME_FOR_DISTANCE_RUN: 500 # s; safety stop for distance-terminated runs
+DISTANCE_CAP: 30
+MAX_TIME_FOR_DISTANCE_RUN: 1000 # s; safety stop for distance-terminated runs

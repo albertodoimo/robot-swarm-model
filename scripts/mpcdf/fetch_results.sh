@@ -4,7 +4,7 @@
 #
 #     bash scripts/mpcdf/fetch_results.sh <mpcdf_user> <local_dest> <run> [<run> ...]
 #     bash scripts/mpcdf/fetch_results.sh jdoe ./raven_results grid_force_1234567
-#     bash scripts/mpcdf/fetch_results.sh jdoe ./raven_results grid_rep99_123 grid_rep102_124 ...
+#     bash scripts/mpcdf/fetch_results.sh jdoe ./raven_results grid_seed134_123 grid_seed2345_124 ...
 #
 # <run> is a folder name in /ptmp/<mpcdf_user>/swarm_runs/ (printed at the end of
 # the sweep job). Only *.csv, *.json, run_info.txt and .hydra/ are copied; the

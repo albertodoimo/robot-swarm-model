@@ -35,7 +35,7 @@ sbatch scripts/mpcdf/sweep.sbatch      # the full grid, if verify says it fits i
 
 Job logs are in `/ptmp/$USER/swarm_runs/logs/`. If the grid does not fit in one 24 h job, `sweep.sbatch` shows how to split it into 5 parallel jobs. The sweep job merges the scores into `summary_all_jobs.csv`.
 
-On your PC, copy only the CSV/JSON files back (the ~60 MB history of each trial stays on the cluster):
+On your PC, copy only the CSV/JSON files back (the 10-200 MB history of each trial stays on the cluster):
 
 ```bash
 bash scripts/mpcdf/fetch_results.sh <mpcdf_user> ./raven_results <run folder>

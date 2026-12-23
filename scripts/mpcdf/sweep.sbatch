@@ -2,23 +2,30 @@
 # Production grid sweep (run_simulation_for_optima.py + optimization_config.yaml)
 # on one whole CPU node, one trial per core.
 #
+# All grid points go to the worker pool in a single batch, so every core starts
+# its next trial as soon as it is free. (In batches of one trial per core, each
+# batch waited for its slowest trial and about half of the node idled.)
+#
 # Submit from the repository root, after verify.sbatch:
 #     sbatch scripts/mpcdf/sweep.sbatch                                # full grid
 #     sbatch --export=ALL,NAME=grid_force_3 scripts/mpcdf/sweep.sbatch # other run name
 #
-# Split run, if verify.sbatch says the full grid does not fit in 24 h: one job per
-# repulsion threshold, all running at the same time (limit: 8 running jobs).
+# Faster: split the grid over several nodes running at the same time (limit: 8
+# running jobs), here one job per arena.seed value (5 jobs, 336 trials each). Every
+# job then has the same mix of slow and fast trials, so they end at about the same
+# time (splitting by SLOW_SPEED would put all the slow trials in one job).
+# The values must be the ones in optimization_config.yaml.
 # Use choice(value), not value: a plain value does not shrink the Optuna grid.
-#     for r in 99 102 105 108 111; do
-#         sbatch --export=ALL,NAME=grid_rep$r,EXTRA_OVERRIDES="agents.SPL_THRESHOLD_FOR_REPULSION=choice($r)" \
+#     for s in 134 2345 34655 678 543; do
+#         sbatch --export=ALL,NAME=grid_seed$s,EXTRA_OVERRIDES="arena.seed=choice($s)" \
 #             scripts/mpcdf/sweep.sbatch
 #     done
 #
 # Output: /ptmp/$USER/swarm_runs/<NAME>_<jobid>/   (purged after 12 weeks unused)
 #   <trial>/summary_dataframe_job_*.csv, timeseries_dataframe_job_*.csv, parameters_used.json
 #   summary_all_jobs.csv    all trials merged, with their parameters
-#   data_file_storage/      ~50 MB history per trial, stays on the cluster
-#   study.db, run_info.txt  Optuna study; commit and packages of this run
+#   data_file_storage/      10-200 MB history per trial, stays on the cluster
+#   run_info.txt            commit, overrides and packages of this run
 # Fetch the CSVs to your PC with scripts/mpcdf/fetch_results.sh.
 #
 # Raven CPU node: 72 cores (Intel Ice Lake), 256 GB (240 GB usable). No GPU: the
@@ -48,7 +55,7 @@ NAME=${NAME:-grid_force}
 read -r -a EXTRA <<< "${EXTRA_OVERRIDES:-}"
 N=$SLURM_CPUS_PER_TASK
 OUT="$RUNS_ROOT/${NAME}_$SLURM_JOB_ID"
-mkdir -p "$OUT"  # the Optuna sqlite file is created before Hydra makes the folder
+mkdir -p "$OUT"
 
 {
     echo "job        $SLURM_JOB_ID on $(hostname), $N workers, started $(date -Iseconds)"
@@ -63,16 +70,26 @@ mkdir -p "$OUT"  # the Optuna sqlite file is created before Hydra makes the fold
 head -5 "$OUT/run_info.txt"
 
 echo "== environment"
-"$PY" scripts/mpcdf/check_env.py "${EXTRA[@]}" | tail -3
+CHECK=$("$PY" scripts/mpcdf/check_env.py "${EXTRA[@]}")
+echo "$CHECK" | tail -3
+GRID=$(echo "$CHECK" | sed -n 's/.* grid \([0-9]*\) points.*/\1/p')
+if [ -z "$GRID" ]; then
+    echo "could not read the grid size from check_env.py" >&2
+    exit 1
+fi
 
-echo "== sweep -> $OUT"
+echo "== sweep: $GRID trials, $N in parallel -> $OUT"
 START=$(date +%s)
+# sweeper.n_jobs = whole grid: one batch, the joblib pool hands out trials one at a time.
+# storage=null: in-memory study. With one batch nothing is reported to Optuna
+# before the end, and a sqlite file makes thousands of asks take minutes on /ptmp.
 srun "$PY" src/robot-swarm-model/run_simulation/run_simulation_for_optima.py \
     hydra.sweep.dir="$OUT" \
-    "hydra.sweeper.storage='sqlite:///$OUT/study.db'" \
+    hydra.sweeper.storage=null \
     hydra.sweeper.study_name="$NAME" \
-    hydra.sweeper.n_jobs="$N" \
+    hydra.sweeper.n_jobs="$GRID" \
     hydra.launcher.n_jobs="$N" \
+    hydra.launcher.batch_size=1 \
     "${EXTRA[@]}"
 echo "sweep took $(( ($(date +%s) - START) / 60 )) min"
 

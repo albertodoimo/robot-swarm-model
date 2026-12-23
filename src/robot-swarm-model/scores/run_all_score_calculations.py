@@ -123,15 +123,28 @@ def given_history_list_generate_score_files(
     list_of_local_polarization_summary = []
     keys_for_local_polarization = []
     keys_for_local_polarization_summary = []
+    # local density: other robots within the range per m², mean over robots
+    list_of_local_density_timeseries = []
+    list_of_local_density_summary = []
+    keys_for_local_density = []
+    keys_for_local_density_summary = []
     for distance in range_of_distance_for_local_score:
-        local_polarization_list = [
-            # compute_local_polarization returns (score, local_density): keep
-            # the score, or the mean below would average the densities in too
-            compute_local_polarization(
-                bat_directions, bat_positions_list[i], parameters_df, distance, "mean"
-            )[0]
-            for i, bat_directions in enumerate(bat_directions_list)
-        ]
+        # compute_local_polarization returns (score, local_density) per frame
+        local_polarization_list, local_density_list = (
+            list(values)
+            for values in zip(
+                *(
+                    compute_local_polarization(
+                        bat_directions,
+                        bat_positions_list[i],
+                        parameters_df,
+                        distance,
+                        "mean",
+                    )
+                    for i, bat_directions in enumerate(bat_directions_list)
+                )
+            )
+        )
         list_of_local_polarization_timeseries.append(local_polarization_list)
         keys_for_local_polarization.append(f"local polarization, range {distance}")
 
@@ -142,6 +155,18 @@ def given_history_list_generate_score_files(
             [
                 f"mean local polarization, range {distance}",
                 f"std local polarization, range {distance}",
+            ]
+        )
+
+        list_of_local_density_timeseries.append(local_density_list)
+        keys_for_local_density.append(f"local density, range {distance}")
+        list_of_local_density_summary.extend(
+            [[np.mean(local_density_list)], [np.std(local_density_list)]]
+        )
+        keys_for_local_density_summary.extend(
+            [
+                f"mean local density, range {distance}",
+                f"std local density, range {distance}",
             ]
         )
 
@@ -168,6 +193,8 @@ def given_history_list_generate_score_files(
 
     list_of_timeseries_scores.extend(list_of_local_polarization_timeseries)
     list_of_keys_timeseries.extend(keys_for_local_polarization)
+    list_of_timeseries_scores.extend(list_of_local_density_timeseries)
+    list_of_keys_timeseries.extend(keys_for_local_density)
 
     dataframe_timeseries = dict(zip(list_of_keys_timeseries, list_of_timeseries_scores))
     dataframe_timeseries.update(order_scores)
@@ -203,6 +230,8 @@ def given_history_list_generate_score_files(
 
     list_of_score_summary.extend(list_of_local_polarization_summary)
     list_of_summary_keys.extend(keys_for_local_polarization_summary)
+    list_of_score_summary.extend(list_of_local_density_summary)
+    list_of_summary_keys.extend(keys_for_local_density_summary)
 
     dict_score_summary = dict(zip(list_of_summary_keys, list_of_score_summary))
     # GO and Pi are the polarization and milling over the same part of the run

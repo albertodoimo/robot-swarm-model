@@ -133,22 +133,25 @@ What to look for at the end of the log:
 ```
 8 trials: mean … min, slowest … min
 
-full grid: 6720 trials, 72 workers -> 94 batches
-  projected … h (slowest trial per batch), … h (mean trial per batch)
--> fits one job (24 h limit): sbatch scripts/mpcdf/sweep.sbatch
+full grid: 1680 trials, 72 workers per node
+  one node:            ~… h
+  split over 5 nodes:  ~… h each (336 trials per job, see the split loop in scripts/mpcdf/sweep.sbatch)
+-> both fit the 24 h limit
 ```
 
 and, under `== 4/4 memory`, the peak memory of one worker, which should be below
 the budget printed there (about 3.4 GB per trial with 72 workers).
 
-For reference, on a laptop the slowest trial took 3.9 min and peaked at 1.8 GB, which
-projects to about 6 h for the full grid. Raven cores are somewhat slower, so expect
-more.
+For reference, with `MAX_TIME_FOR_DISTANCE_RUN: 1000` the slowest trial took 9.2 min on
+a laptop and one worker peaked at 3.35 GB, close to the budget. Raven takes about twice
+as long per trial, so expect roughly **5 h on one node**, or **1-1.5 h per job when split
+over 5 nodes**. Only the verify job gives the real numbers.
 
 Each trial takes as long as it takes to cover `DISTANCE_CAP`, or stops at
-`MAX_TIME_FOR_DISTANCE_RUN`. The 8 trials are random grid points. The projection
-uses the slowest of them, because a batch of 72 trials waits for its slowest trial
-before the next batch starts.
+`MAX_TIME_FOR_DISTANCE_RUN`. The 8 trials are random grid points. The sweep hands
+all trials to the 72 workers at once, and each worker takes the next trial as soon
+as it is free. The projection is therefore (trials × mean trial) / workers, plus
+one slowest trial for the last trials still running at the end.
 
 ## 5. Run the sweep
 
@@ -164,31 +167,39 @@ This takes one whole CPU node (72 cores) for up to 24 h. The output goes to
 `/ptmp/$USER/swarm_runs/<NAME>_<jobid>/`. When the sweep finishes, the job:
 
 - merges scores and parameters into `summary_all_jobs.csv`, using
-  `add_parameters_to_summary.py`. Trials that travelled less than 10 m (crashed)
+  `add_parameters_to_summary.py`. Trials that travelled less than 5 m (crashed)
   are left out.
 - deletes leftover pickles inside the trial folders, using `cleanup_job_pickles.py`
 
-### Split run, if verify says it does not fit in 24 h
+### Faster: split over several nodes
 
-One job per repulsion threshold, 1344 trials each, all running at the same time:
+One job per `arena.seed` value, 5 jobs of 336 trials each, all running at the same
+time (Raven allows 8 running jobs). Use the seeds listed in `optimization_config.yaml`:
 
 ```bash
-for r in 99 102 105 108 111; do
-    sbatch --export=ALL,NAME=grid_rep$r,EXTRA_OVERRIDES="agents.SPL_THRESHOLD_FOR_REPULSION=choice($r)" \
+for s in 134 2345 34655 678 543; do
+    sbatch --export=ALL,NAME=grid_seed$s,EXTRA_OVERRIDES="arena.seed=choice($s)" \
         scripts/mpcdf/sweep.sbatch
 done
 ```
 
-Write the value as `choice(99)`, **not** `99`. With a plain value the Optuna grid
-does not shrink: every trial would be repeated 5 times with the same value. The job
-refuses that form before it starts.
+Every job then has the same mix of slow and fast trials, so they end at about the
+same time. Splitting by `SLOW_SPEED` would put all the trials that
+run to `MAX_TIME_FOR_DISTANCE_RUN` into the same job. The total CPU time is the same
+as one big job, but 5 whole nodes can take longer to get through the queue.
+
+Write the value as `choice(134)`, **not** `134`. With a plain value the Optuna grid
+does not shrink: every trial would be repeated with the same value. The job refuses
+that form before it starts.
 
 `EXTRA_OVERRIDES` accepts any Hydra overrides, separated by spaces, for example
 `"arena.NUM_BATS=10 agents.CALL_RATE=choice(3,4)"`. Check the grid size first:
 
 ```bash
-.venv/bin/python scripts/mpcdf/check_env.py "agents.SPL_THRESHOLD_FOR_REPULSION=choice(99)" | grep grid
+.venv/bin/python scripts/mpcdf/check_env.py "arena.seed=choice(134)" | grep grid
 ```
+
+Fetch all parts at once; they are merged into `summary_all_runs.csv`, see step 7.
 
 ### More memory or fewer workers
 
@@ -221,8 +232,7 @@ Output of one run:
 │   ├── parameters_used.json
 │   └── .hydra/               config and overrides of the trial
 ├── summary_all_jobs.csv      all trials, scores and parameters, one row each
-├── data_file_storage/        history_job_number_<n>.pkl.gz, ~60 MB per trial (~400 GB in total)
-├── study.db                  Optuna study
+├── data_file_storage/        history_job_number_<n>.pkl.gz, 10-200 MB per trial
 └── run_info.txt              commit, overrides, package versions
 ```
 
@@ -233,7 +243,7 @@ From the repository root on your PC:
 ```bash
 bash scripts/mpcdf/fetch_results.sh <user> ./raven_results <NAME>_<jobid>
 # split run, all parts in one connection, merged into summary_all_runs.csv:
-bash scripts/mpcdf/fetch_results.sh <user> ./raven_results grid_rep99_<id> grid_rep102_<id> …
+bash scripts/mpcdf/fetch_results.sh <user> ./raven_results grid_seed134_<id> grid_seed2345_<id> …
 ```
 
 This copies only `*.csv`, `*.json`, `run_info.txt` and `.hydra/`. The histories in
@@ -288,7 +298,7 @@ rm -rf /ptmp/$USER/swarm_runs/verify_*                  # verify runs
 | `fixed override of a grid parameter` | Write the override as `key=choice(value)`, see step 5. |
 | Job killed with `OUT_OF_MEMORY` | Fewer workers (`--cpus-per-task`) or `--mem=500000`, see step 5. |
 | Job hit the 24 h limit | Use the split run. Finished trials keep their CSVs, so merge them with `add_parameters_to_summary.py <run> --min-age-minutes 0`. |
-| `merge failed` in verify | All 8 trials travelled less than 10 m, so the merge skipped them. Check the scores in the trial folders. |
+| `merge failed` in verify | All 8 trials travelled less than 5 m, so the merge skipped them. Check the scores in the trial folders. |
 | Code changes not used on Raven | They were not pushed, or there was no `git pull`. Check `commit` in `run_info.txt`. |
 
 ## Running on Viper instead
@@ -297,7 +307,7 @@ Everything above works on Viper-CPU (128 AMD cores, 512 GB per node), with these
 changes:
 
 - log in to `viper03i.mpcdf.mpg.de` (via `gate1.mpcdf.mpg.de`)
-- `sbatch --cpus-per-task=128 scripts/mpcdf/sweep.sbatch` (53 batches instead of 94)
+- `sbatch --cpus-per-task=128 scripts/mpcdf/sweep.sbatch` (128 trials at a time instead of 72)
 - `sbatch --export=ALL,WORKERS=128 scripts/mpcdf/verify.sbatch` for the projection
 - `MPCDF_HOST=viper01i.mpcdf.mpg.de bash scripts/mpcdf/fetch_results.sh …`
 - the `/u` quota on Viper is 1 TB and 256K files: `setup_env.sh` prints the `.venv` file count
