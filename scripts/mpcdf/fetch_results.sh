@@ -3,8 +3,8 @@
 # Run it on your PC, from the repository root.
 #
 #     bash scripts/mpcdf/fetch_results.sh <mpcdf_user> <local_dest> <run> [<run> ...]
-#     bash scripts/mpcdf/fetch_results.sh jdoe ./raven_results grid_force_1234567
-#     bash scripts/mpcdf/fetch_results.sh jdoe ./raven_results grid_seed134_123 grid_seed2345_124 ...
+#     bash scripts/mpcdf/fetch_results.sh jdoe ./viper_results grid_force_1234567
+#     bash scripts/mpcdf/fetch_results.sh jdoe ./viper_results grid_seed134_123 grid_seed2345_124 ...
 #
 # <run> is a folder name in /ptmp/<mpcdf_user>/swarm_runs/ (printed at the end of
 # the sweep job). Only *.csv, *.json, run_info.txt and .hydra/ are copied; the
@@ -16,14 +16,14 @@
 # 0 in every run, so "job id" alone is not unique).
 #
 # Options (environment variables):
-#     MPCDF_HOST=raven01i.mpcdf.mpg.de   login node (Viper: viper01i.mpcdf.mpg.de)
+#     MPCDF_HOST=viper01i.mpcdf.mpg.de   login node (Raven: raven01i.mpcdf.mpg.de)
 #     MPCDF_GATE=gate1.mpcdf.mpg.de      gateway; set MPCDF_GATE= inside the MPG network
 #     RSYNC_OPTS=--dry-run               extra rsync options
 #
 # Every new SSH connection asks for password + OTP (SSH keys are not allowed).
 # All runs go through one rsync connection. To reuse one login for later calls
 # too, add to ~/.ssh/config (not done by this script):
-#     Host gate1.mpcdf.mpg.de raven*.mpcdf.mpg.de viper*.mpcdf.mpg.de
+#     Host gate1.mpcdf.mpg.de viper*.mpcdf.mpg.de raven*.mpcdf.mpg.de
 #         User <mpcdf_user>
 #         ControlMaster auto
 #         ControlPath ~/.ssh/cm-%r@%h:%p
@@ -40,7 +40,7 @@ DEST=$2
 shift 2
 RUNS=("$@")
 
-HOST=${MPCDF_HOST:-raven01i.mpcdf.mpg.de}
+HOST=${MPCDF_HOST:-viper01i.mpcdf.mpg.de}
 GATE=${MPCDF_GATE-gate1.mpcdf.mpg.de}
 REMOTE_ROOT="/ptmp/$USER_MPCDF/swarm_runs"
 

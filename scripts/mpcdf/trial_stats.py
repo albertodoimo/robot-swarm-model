@@ -8,7 +8,7 @@ soon as it is free, so the run takes about (trials x mean trial) / workers, plus
 up to one slowest trial for the last trials still running at the end.
 
 Usage:
-    .venv/bin/python scripts/mpcdf/trial_stats.py <sweep_dir> --workers 72 [extra Hydra overrides ...]
+    .venv/bin/python scripts/mpcdf/trial_stats.py <sweep_dir> --workers 128 [extra Hydra overrides ...]
 """
 
 import argparse
@@ -51,7 +51,7 @@ def projection(n_trials, workers, slowest, mean):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("sweep_dir")
-    parser.add_argument("--workers", type=int, default=72, help="parallel trials (default 72 = one Raven node)")
+    parser.add_argument("--workers", type=int, default=128, help="parallel trials (default 128 = one Viper node)")
     parser.add_argument("--split", type=int, default=5, help="number of jobs of the split run (default 5)")
     args, extra_overrides = parser.parse_known_args()
 

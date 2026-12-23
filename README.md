@@ -20,11 +20,11 @@ uv run python src/robot-swarm-model/run_simulation/run_simulation_for_optima.py
 Always run the scripts from the repository root: the code finds its modules and data through relative paths.
 
 ---
-## Running the grid sweep on MPCDF Raven
+## Running the grid sweep on MPCDF Viper
 
-The scripts in `scripts/mpcdf/` run the Optuna grid of `optimization_config.yaml` on one Raven CPU node (72 cores, one trial per core). The simulation does not use a GPU, so they request no GPU nodes. Only login nodes have internet access, so the environment is installed there and the jobs run offline. Results go to `/ptmp/$USER/swarm_runs/`, where files unused for 12 weeks are deleted. Raven is being decommissioned during 2027 (half its nodes go in the third week of January 2027), so fetch your results soon after a run.
+The scripts in `scripts/mpcdf/` run the Optuna grid of `optimization_config.yaml` on one Viper-CPU node (128 cores, one trial per core). The simulation does not use a GPU, so they request no GPU nodes. Only login nodes have internet access, so the environment is installed there and the jobs run offline. Results go to `/ptmp/$USER/swarm_runs/`, where files unused for 12 weeks are deleted.
 
-On a Raven login node (raven03i or raven04i), in your home directory:
+On a Viper login node (viper03i to viper06i), in your home directory:
 
 ```bash
 git clone https://github.com/albertodoimo/robot-swarm-model.git && cd robot-swarm-model
@@ -38,10 +38,10 @@ Job logs are in `/ptmp/$USER/swarm_runs/logs/`. If the grid does not fit in one 
 On your PC, copy only the CSV/JSON files back (the 10-200 MB history of each trial stays on the cluster):
 
 ```bash
-bash scripts/mpcdf/fetch_results.sh <mpcdf_user> ./raven_results <run folder>
+bash scripts/mpcdf/fetch_results.sh <mpcdf_user> ./viper_results <run folder>
 ```
 
-The same scripts run on Viper-CPU with `--cpus-per-task=128` and `MPCDF_HOST=viper01i.mpcdf.mpg.de`.
+The same scripts run on Raven with `--cpus-per-task=72 --mem=240000` and `MPCDF_HOST=raven01i.mpcdf.mpg.de`.
 
 Step-by-step guide with monitoring, the split run and troubleshooting: [scripts/mpcdf/README.md](scripts/mpcdf/README.md).
 

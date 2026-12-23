@@ -28,14 +28,15 @@
 #   run_info.txt            commit, overrides and packages of this run
 # Fetch the CSVs to your PC with scripts/mpcdf/fetch_results.sh.
 #
-# Raven CPU node: 72 cores (Intel Ice Lake), 256 GB (240 GB usable). No GPU: the
-# simulation does not use one, and GPU time is accounted 4x.
-# More memory per trial: add  #SBATCH --mem=500000  (64 Raven nodes with 500 GB).
-# Viper-CPU: set --cpus-per-task=128 (512 GB nodes); nothing else changes.
+# Viper-CPU node: 128 cores (AMD Genoa), 512 GB (480000 MB usable). No GPU: the
+# simulation does not use one.
+# More memory per trial: sbatch --mem=730000 ...  (90 Viper nodes with 768 GB).
+# Raven: sbatch --cpus-per-task=72 --mem=240000 ...  (nothing else changes).
 #SBATCH --job-name=swarm_sweep
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=72
+#SBATCH --cpus-per-task=128
+#SBATCH --mem=480000
 #SBATCH --time=24:00:00
 #SBATCH -o /ptmp/%u/swarm_runs/logs/%x_%j.out
 #SBATCH -e /ptmp/%u/swarm_runs/logs/%x_%j.err

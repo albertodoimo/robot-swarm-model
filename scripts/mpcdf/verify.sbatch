@@ -10,10 +10,10 @@
 #     sbatch scripts/mpcdf/verify.sbatch
 #     tail -f /ptmp/$USER/swarm_runs/logs/swarm_verify_<jobid>.out
 #
-# Projection for another node size (Viper: 128):
-#     sbatch --export=ALL,WORKERS=128 scripts/mpcdf/verify.sbatch
+# The projection is for a Viper node (128 workers, 480000 MB). For a Raven node:
+#     sbatch --export=ALL,WORKERS=72,NODE_MB=240000 scripts/mpcdf/verify.sbatch
 #
-# Shared CPU job, no GPU (Raven shared jobs: <= 36 CPUs, <= 120 GB).
+# Shared CPU job, no GPU (Viper shared jobs: <= 64 CPUs, <= 250 GB).
 #SBATCH --job-name=swarm_verify
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
@@ -34,7 +34,8 @@ source "$SLURM_SUBMIT_DIR/scripts/mpcdf/env.sh"
 cd "$REPO"
 
 N=$SLURM_CPUS_PER_TASK
-WORKERS=${WORKERS:-72}
+WORKERS=${WORKERS:-128}
+NODE_MB=${NODE_MB:-480000}
 OUT="$RUNS_ROOT/verify_$SLURM_JOB_ID"
 mkdir -p "$OUT"
 
@@ -76,10 +77,9 @@ if [ -f "$OUT/time_v.txt" ]; then
     echo "largest single process (one worker): $(( PEAK_KB / 1024 )) MB"
 fi
 sacct -j "$SLURM_JOB_ID" -n -P --format=JobID,Elapsed,MaxRSS | sed 's/^/sacct: /' || true
-NODE_GB=240
-echo "budget per trial with $WORKERS workers on a ${NODE_GB} GB node: $(( NODE_GB * 1024 / WORKERS )) MB"
-echo "if one worker needs more: add '#SBATCH --mem=500000' to sweep.sbatch (64 Raven nodes with 500 GB)"
-echo "or lower --cpus-per-task there."
+echo "budget per trial with $WORKERS workers and $NODE_MB MB per node: $(( NODE_MB / WORKERS )) MB"
+echo "if one worker needs more: submit sweep.sbatch with --mem=730000 (Viper nodes with 768 GB)"
+echo "or with a lower --cpus-per-task."
 
 echo
 echo "verify done: $OUT"

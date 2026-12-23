@@ -2,8 +2,8 @@
 # Create the uv environment (.venv) of this repository on an MPCDF login node.
 #
 # Run it on a login node, not in a job: only login nodes can reach the internet
-# (PyPI, the Python download, the pynhhd git dependency on GitHub). On Raven,
-# raven03i/raven04i give each user more cores and memory than raven01i/02i.
+# (PyPI, the Python download, the pynhhd git dependency on GitHub). On Viper,
+# viper03i-viper06i give each user more cores and memory than viper01i/02i.
 #
 #     cd /u/$USER/robot-swarm-model && bash scripts/mpcdf/setup_env.sh
 #
@@ -39,7 +39,7 @@ echo "== checking the environment"
 
 echo "== disk usage"
 echo ".venv: $(find .venv | wc -l) files, $(du -sh .venv | cut -f1)"
-for fs in raven_u viper_u1; do
+for fs in viper_u1 raven_u; do
     /usr/lpp/mmfs/bin/mmlsquota "$fs" 2>/dev/null && break
 done || echo "(quota: run /usr/lpp/mmfs/bin/mmlsquota on your home file system)"
 

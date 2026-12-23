@@ -1,7 +1,7 @@
-# Shared settings for the MPCDF (Raven / Viper) scripts in this folder.
+# Shared settings for the MPCDF (Viper / Raven) scripts in this folder.
 # Source it, do not run it:  source scripts/mpcdf/env.sh
 #
-# /u     (home): code and .venv. Permanent; Raven quota 2.5 TB and 1M files.
+# /u     (home): code and .venv. Permanent; Viper quota 1 TB and 256K files.
 # /ptmp        : job output, Optuna study, uv cache. No quota, but files not
 #                accessed for 12 weeks are deleted automatically.
 
